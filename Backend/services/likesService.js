@@ -12,25 +12,32 @@ export const getLikesByUser = async (email) => {
 export const addLike = async (trackData) => {
   const { email, audio_url, title, artist, cover_url, duration } = trackData;
 
-  // 1. Check if the track already exists in your database
   let [tracks] = await pool.query('SELECT id FROM tracks WHERE audio_url = ? LIMIT 1', [audio_url]);
   let trackId;
 
   if (tracks.length > 0) {
-    // Track exists, use its ID
     trackId = tracks[0].id;
   } else {
-    // 2. Track is brand new from JioSaavn! Save it to the tracks table first.
-    const [result] = await pool.query(
-      'INSERT INTO tracks (title, artist, audio_url, cover_url, duration) VALUES (?, ?, ?, ?, ?)',
-      [title || 'Unknown Title', artist || 'Unknown Artist', audio_url, cover_url || '', duration || '0:00']
-    );
-    trackId = result.insertId;
+    try {
+      const [result] = await pool.query(
+        'INSERT INTO tracks (title, artist, audio_url, cover_url, duration) VALUES (?, ?, ?, ?, ?)',
+        [title || 'Unknown Title', artist || 'Unknown Artist', audio_url, cover_url || '', duration || '0:00']
+      );
+      trackId = result.insertId;
+    } catch (err) {
+      // Handle race condition if another request inserted the same audio_url simultaneously
+      if (err.code === 'ER_DUP_ENTRY') {
+        const [retry] = await pool.query('SELECT id FROM tracks WHERE audio_url = ? LIMIT 1', [audio_url]);
+        if (retry.length === 0) throw err;
+        trackId = retry[0].id;
+      } else {
+        throw err;
+      }
+    }
   }
 
-  // 3. Now safely link it to the user (INSERT IGNORE prevents duplicate crash)
   await pool.query(
-    'INSERT IGNORE INTO likes (user_email, track_id) VALUES (?, ?)', 
+    'INSERT IGNORE INTO likes (user_email, track_id) VALUES (?, ?)',
     [email, trackId]
   );
 };

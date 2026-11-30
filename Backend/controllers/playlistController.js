@@ -261,10 +261,24 @@ export const fetchSongs = async (req, res) => {
 
 export const removeSong = async (req, res) => {
   try {
+    const tokenEmail = getTokenEmail(req);
+    if (!tokenEmail) {
+      return res.status(401).json({ error: 'Authentication required' });
+    }
+
+    const record = await playlistService.getSongOwnerByTrackId(req.params.id);
+    if (!record) {
+      return res.status(404).json({ error: 'Song not found' });
+    }
+
+    if ((record.user_email || '').trim().toLowerCase() !== tokenEmail) {
+      return res.status(403).json({ error: 'Forbidden' });
+    }
+
     await playlistService.removeSongFromPlaylist(req.params.id);
     res.json({ message: 'Song removed!' });
   } catch (err) {
     console.error("Error removing song:", err);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'Failed to remove song' });
   }
 };

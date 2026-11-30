@@ -145,8 +145,7 @@ export const fetchDefaultArtists = async (req, res) => {
         'Anirudh Ravichander', 'Diljit Dosanjh', 'Karan Aujla', 'AP Dhillon',
         'Badshah', 'Divine', 'KR$NA', 'Anuv Jain',
         'Jubin Nautiyal', 'Atif Aslam', 'Sonu Nigam', 'Sunidhi Chauhan',
-        'Vishal Mishra', 'Sachin-Jigar', 'Amit Trivedi', 'Darshan Raval',
-        'The Weeknd', 'Taylor Swift', 'Drake', 'Dua Lipa'
+        'Vishal Mishra', 'Sachin-Jigar', 'Amit Trivedi', 'Darshan Raval'
       ];
 
       const fetchSafe = async (artistName) => {
@@ -169,16 +168,33 @@ export const fetchDefaultArtists = async (req, res) => {
         }
       };
 
-      const resolved = await Promise.all(verifiedArtistRoster.map(fetchSafe));
+      // Fetch in batches of 5 to avoid triggering JioSaavn throttling
+      const resolved = [];
+      for (let i = 0; i < verifiedArtistRoster.length; i += 5) {
+        const batch = verifiedArtistRoster.slice(i, i + 5);
+        const batchResults = await Promise.all(batch.map(fetchSafe));
+        resolved.push(...batchResults);
+      }
+
       const seen = new Set();
-      verifiedPool = resolved.filter((a) => a && !seen.has(a.id) && seen.add(a.id));
-      defaultArtistsCache = { data: verifiedPool, expiresAt: Date.now() + CACHE_TTL };
+      const freshPool = resolved.filter((a) => a && !seen.has(a.id) && seen.add(a.id));
+
+      if (freshPool.length > 0) {
+        verifiedPool = freshPool;
+        defaultArtistsCache = { data: verifiedPool, expiresAt: Date.now() + CACHE_TTL };
+      } else if (!verifiedPool) {
+        verifiedPool = [];
+      }
     }
 
     const shuffled = [...verifiedPool].sort(() => 0.5 - Math.random()).slice(0, 18);
     res.json({ data: shuffled });
   } catch (error) {
     console.error('Default Artists Error:', error.message);
+    if (defaultArtistsCache.data) {
+      const shuffled = [...defaultArtistsCache.data].sort(() => 0.5 - Math.random()).slice(0, 18);
+      return res.json({ data: shuffled });
+    }
     res.status(500).json({ error: 'Failed to fetch default artists' });
   }
 };
@@ -192,11 +208,10 @@ export const fetchHomeModules = async (req, res) => {
     const currentYear = new Date().getFullYear();
     const lastYear = currentYear - 1;
 
-    const [trendingPlaylists, hindiAlbums, punjabiAlbums, englishAlbums, charts] = await Promise.all([
+    const [trendingPlaylists, hindiAlbums, punjabiAlbums, charts] = await Promise.all([
       saavn.searchPlaylists(`Trending Today ${currentYear}`, 5).catch(() => []),
       saavn.searchAlbums(`hindi ${currentYear}`, 35).catch(() => []),
       saavn.searchAlbums(`punjabi ${currentYear}`, 25).catch(() => []),
-      saavn.searchAlbums(`english ${currentYear}`, 25).catch(() => []),
       saavn.searchPlaylists('top charts india', 25).catch(() => [])
     ]);
 
@@ -227,7 +242,7 @@ export const fetchHomeModules = async (req, res) => {
     }
 
     const seenReleaseIds = new Set();
-    const freshReleases = [...hindiAlbums, ...punjabiAlbums, ...englishAlbums].filter((alb) => {
+    const freshReleases = [...hindiAlbums, ...punjabiAlbums].filter((alb) => {
       if (!alb?.id || seenReleaseIds.has(alb.id)) return false;
       const albYear = Number(alb.year || 0);
       if (albYear && albYear < lastYear) return false;
@@ -257,10 +272,21 @@ export const fetchHomeModules = async (req, res) => {
       }
     };
 
-    modulesCache = { data: responsePayload, expiresAt: Date.now() + CACHE_TTL };
+    if (liveTrendingAlbums.length > 0 || freshReleases.length > 0 || charts.length > 0) {
+      modulesCache = { data: responsePayload, expiresAt: Date.now() + CACHE_TTL };
+      return res.json(responsePayload);
+    }
+
+    if (modulesCache.data) {
+      return res.json(modulesCache.data);
+    }
+
     return res.json(responsePayload);
   } catch (error) {
     console.error('Home Modules Error:', error.message);
+    if (modulesCache.data) {
+      return res.json(modulesCache.data);
+    }
     res.status(500).json({ error: 'Failed to fetch home modules' });
   }
 };

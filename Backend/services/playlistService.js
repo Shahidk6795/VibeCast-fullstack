@@ -34,7 +34,18 @@ export const updatePlaylistCover = async (id, coverUrl) => {
 };
 
 export const deletePlaylist = async (id) => {
-  await pool.query('DELETE FROM playlists WHERE id = ?', [id]);
+  const conn = await pool.getConnection();
+  try {
+    await conn.beginTransaction();
+    await conn.query('DELETE FROM playlist_tracks WHERE playlist_id = ?', [id]);
+    await conn.query('DELETE FROM playlists WHERE id = ?', [id]);
+    await conn.commit();
+  } catch (err) {
+    await conn.rollback();
+    throw err;
+  } finally {
+    conn.release();
+  }
 };
 
 // --- PLAYLIST TRACKS & SONGS LOGIC ---
