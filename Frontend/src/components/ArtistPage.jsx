@@ -4,9 +4,8 @@ import { PlayerContext } from "../context/PlayerContext";
 import { MoreVertical } from "lucide-react";
 import AddToPlaylistModal from "@/components/AddToPlaylistModal";
 import { API_URL } from "../config.js";
+import { FALLBACK_COVER, handleImageError } from "../utils/imageFallback";
 import { FastAverageColor } from "fast-average-color";
-
-const DEFAULT_ARTIST_IMG = 'https://ik.imagekit.io/vibecast/images/default-artist.jpg';
 
 const formatTime = (sec) => {
   if (!sec) return "0:00";
@@ -19,19 +18,19 @@ const isBrokenJioSaavnDefault = (url = "") =>
   typeof url === "string" && url.includes("jiosaavn.com/_i/3.0/");
 
 const getValidImage = (imageObj) => {
-  if (!imageObj) return DEFAULT_ARTIST_IMG;
+  if (!imageObj) return FALLBACK_COVER;
   if (typeof imageObj === 'string') {
     if (imageObj === "[object Object]" || isBrokenJioSaavnDefault(imageObj)) {
-      return DEFAULT_ARTIST_IMG;
+      return FALLBACK_COVER;
     }
     return imageObj;
   }
   if (Array.isArray(imageObj)) {
     const url = imageObj[imageObj.length - 1]?.url || imageObj[imageObj.length - 1]?.link || imageObj[0]?.url;
-    return !url || isBrokenJioSaavnDefault(url) ? DEFAULT_ARTIST_IMG : url;
+    return !url || isBrokenJioSaavnDefault(url) ? FALLBACK_COVER : url;
   }
   const url = imageObj.url || imageObj.link;
-  return !url || isBrokenJioSaavnDefault(url) ? DEFAULT_ARTIST_IMG : url;
+  return !url || isBrokenJioSaavnDefault(url) ? FALLBACK_COVER : url;
 };
 
 const getValidAudio = (audioObj) => {
@@ -51,22 +50,22 @@ const ArtistPage = () => {
   const activeTab = searchParams.get("tab") || "songs";
 
   const [dbArtistData, setDbArtistData] = useState(null);
-  
+
   const [displaySongs, setDisplaySongs] = useState([]);
   const [page, setPage] = useState(1);
   const [hasMore, setHasMore] = useState(true);
   const [isLoadingSongs, setIsLoadingSongs] = useState(true);
   const [isLoadingMoreSongs, setIsLoadingMoreSongs] = useState(false);
-  
+
   const [artistAlbums, setArtistAlbums] = useState([]);
   const [albumPage, setAlbumPage] = useState(1);
   const [hasMoreAlbums, setHasMoreAlbums] = useState(true);
   const [isLoadingAlbums, setIsLoadingAlbums] = useState(false);
   const [isLoadingMoreAlbums, setIsLoadingMoreAlbums] = useState(false);
-  
+
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [selectedSong, setSelectedSong] = useState(null);
-  
+
   const [themeDetails, setThemeDetails] = useState({ themeFrom: "#121212", themeAccent: "#1db954", genre: "Top Hits & Trending Melodies." });
 
   const { playPlaylist, playPause, isPlaying, currentSongIndex, playlist, duration, setMiniPlayerVisible, isShuffle, toggleShuffle } = useContext(PlayerContext);
@@ -82,9 +81,13 @@ const ArtistPage = () => {
   }, [decodedArtistName]);
 
   useEffect(() => {
+    const controller = new AbortController();
+
     const fetchArtistDetails = async () => {
       try {
-        const res = await fetch(`${API_URL}/api/artists/search?query=${encodeURIComponent(decodedArtistName)}`);
+        const res = await fetch(`${API_URL}/api/artists/search?query=${encodeURIComponent(decodedArtistName)}`, {
+          signal: controller.signal
+        });
         if (res.ok) {
           const data = await res.json();
           const artistObj = data.data?.results?.[0];
@@ -98,23 +101,28 @@ const ArtistPage = () => {
             }
           }
         }
-      } catch (error) { console.error("Failed to fetch live artist details:", error); }
+      } catch (error) {
+        if (error.name === "AbortError") return;
+        console.error("Failed to fetch live artist details:", error);
+      }
     };
+
     fetchArtistDetails();
+    return () => controller.abort();
   }, [decodedArtistName]);
 
   let passedImage = location.state?.image;
   if (typeof passedImage === 'object') passedImage = getValidImage(passedImage);
   if (typeof passedImage === 'string' && isBrokenJioSaavnDefault(passedImage)) {
-    passedImage = DEFAULT_ARTIST_IMG;
+    passedImage = FALLBACK_COVER;
   }
-  
-  const finalImage = passedImage && passedImage !== "[object Object]" 
-    ? passedImage 
-    : (dbArtistData?.image_url || DEFAULT_ARTIST_IMG);
+
+  const finalImage = passedImage && passedImage !== "[object Object]"
+    ? passedImage
+    : (dbArtistData?.image_url || FALLBACK_COVER);
 
   useEffect(() => {
-    if (!finalImage || finalImage.includes('placehold') || finalImage.includes('default')) return;
+    if (!finalImage || finalImage.startsWith("data:") || finalImage.includes('placehold') || finalImage.includes('default')) return;
     const fac = new FastAverageColor();
     fac.getColorAsync(finalImage, { algorithm: 'dominant' })
       .then(color => setThemeDetails(prev => ({ ...prev, themeFrom: color.hex, themeAccent: color.isLight ? '#121212' : color.hex })))
@@ -123,17 +131,21 @@ const ArtistPage = () => {
   }, [finalImage]);
 
   useEffect(() => {
+    const controller = new AbortController();
+
     const fetchDynamicTracks = async () => {
       if (page === 1) setIsLoadingSongs(true);
       else setIsLoadingMoreSongs(true);
       try {
-        const res = await fetch(`${API_URL}/api/artists/catalog?name=${encodeURIComponent(decodedArtistName)}&page=${page}`);
+        const res = await fetch(`${API_URL}/api/artists/catalog?name=${encodeURIComponent(decodedArtistName)}&page=${page}`, {
+          signal: controller.signal
+        });
         if (res.ok) {
           const apiResponse = await res.json();
           const songs = apiResponse.data?.songs || apiResponse.data?.results || apiResponse.data || [];
-          
-          if (songs.length === 0) setHasMore(false); 
-          
+
+          if (songs.length === 0) setHasMore(false);
+
           const uniqueSongs = [];
           const seenNames = new Set();
 
@@ -147,7 +159,7 @@ const ArtistPage = () => {
             "karaoke", "tribute", "cover", "lofi", "lo-fi",
             "slowed", "reverb", "8d audio", "mashup", "ringtone", "type beat"
           ];
-          
+
           for (const song of songs) {
             const rawName = (song.name || "").replace(/&quot;/g, '"');
             const lowerName = rawName.toLowerCase();
@@ -175,7 +187,7 @@ const ArtistPage = () => {
               seenNames.add(baseName);
               uniqueSongs.push({
                 id: song.id,
-                name: rawName, 
+                name: rawName,
                 artist: primaryList.join(', ') || song.primaryArtists || decodedArtistName,
                 path: audioPath,
                 image: getValidImage(song.image),
@@ -191,57 +203,79 @@ const ArtistPage = () => {
             return [...prev, ...newSongs];
           });
         }
-      } catch (error) { console.error("Failed to fetch JioSaavn tracks:", error); } 
-      finally { setIsLoadingSongs(false); setIsLoadingMoreSongs(false); }
+      } catch (error) {
+        if (error.name === "AbortError") return;
+        console.error("Failed to fetch JioSaavn tracks:", error);
+      } finally {
+        if (!controller.signal.aborted) {
+          setIsLoadingSongs(false);
+          setIsLoadingMoreSongs(false);
+        }
+      }
     };
+
     fetchDynamicTracks();
+    return () => controller.abort();
   }, [decodedArtistName, page]);
 
   useEffect(() => {
-    if (activeTab === "albums") {
-      const fetchAlbums = async () => {
-        if (albumPage === 1 && artistAlbums.length === 0) setIsLoadingAlbums(true);
-        else if (albumPage > 1) setIsLoadingMoreAlbums(true);
-        else return;
+    if (activeTab !== "albums") return;
+    if (albumPage === 1 && artistAlbums.length > 0) return;
 
-        try {
-          const res = await fetch(`${API_URL}/api/artists/albums?name=${encodeURIComponent(decodedArtistName)}&page=${albumPage}`);
-          if (res.ok) {
-            const data = await res.json();
-            const rawAlbums = data.data?.albums || data.data?.results || data.data || [];
-            
-            if (rawAlbums.length === 0) setHasMoreAlbums(false);
+    const controller = new AbortController();
 
-            const uniqueAlbums = [];
-            const seenAlbumNames = new Set();
+    const fetchAlbums = async () => {
+      if (albumPage === 1) setIsLoadingAlbums(true);
+      else setIsLoadingMoreAlbums(true);
 
-            for (const album of rawAlbums) {
-              const albumName = (album.name || album.title || "").trim();
-              const cleanAlbumName = albumName.toLowerCase();
-              
-              if (!seenAlbumNames.has(cleanAlbumName)) {
-                seenAlbumNames.add(cleanAlbumName);
-                uniqueAlbums.push({
-                  id: album.id,
-                  title: albumName,
-                  year: album.year || album.releaseDate?.substring(0, 4) || "",
-                  image: getValidImage(album.image)
-                });
-              }
+      try {
+        const res = await fetch(`${API_URL}/api/artists/albums?name=${encodeURIComponent(decodedArtistName)}&page=${albumPage}`, {
+          signal: controller.signal
+        });
+        if (res.ok) {
+          const data = await res.json();
+          const rawAlbums = data.data?.albums || data.data?.results || data.data || [];
+
+          if (rawAlbums.length === 0) setHasMoreAlbums(false);
+
+          const uniqueAlbums = [];
+          const seenAlbumNames = new Set();
+
+          for (const album of rawAlbums) {
+            const albumName = (album.name || album.title || "").trim();
+            const cleanAlbumName = albumName.toLowerCase();
+
+            if (!seenAlbumNames.has(cleanAlbumName)) {
+              seenAlbumNames.add(cleanAlbumName);
+              uniqueAlbums.push({
+                id: album.id,
+                title: albumName,
+                year: album.year || album.releaseDate?.substring(0, 4) || "",
+                image: getValidImage(album.image)
+              });
             }
-
-            setArtistAlbums(prev => {
-              if (albumPage === 1) return uniqueAlbums;
-              const existingIds = new Set(prev.map(a => a.id));
-              const newAlbums = uniqueAlbums.filter(a => !existingIds.has(a.id));
-              return [...prev, ...newAlbums];
-            });
           }
-        } catch (err) { console.error("Failed to load albums", err); } 
-        finally { setIsLoadingAlbums(false); setIsLoadingMoreAlbums(false); }
-      };
-      fetchAlbums();
-    }
+
+          setArtistAlbums(prev => {
+            if (albumPage === 1) return uniqueAlbums;
+            const existingIds = new Set(prev.map(a => a.id));
+            const newAlbums = uniqueAlbums.filter(a => !existingIds.has(a.id));
+            return [...prev, ...newAlbums];
+          });
+        }
+      } catch (err) {
+        if (err.name === "AbortError") return;
+        console.error("Failed to load albums", err);
+      } finally {
+        if (!controller.signal.aborted) {
+          setIsLoadingAlbums(false);
+          setIsLoadingMoreAlbums(false);
+        }
+      }
+    };
+
+    fetchAlbums();
+    return () => controller.abort();
   }, [activeTab, decodedArtistName, albumPage, artistAlbums.length]);
 
   const currentSong = playlist?.[currentSongIndex];
@@ -250,7 +284,7 @@ const ArtistPage = () => {
 
   const handlePlayPause = useCallback(() => {
     if (!displaySongs || displaySongs.length === 0) return;
-    
+
     if (isCurrentArtistPlaying) {
       if (playPause) playPause();
     } else {
@@ -260,7 +294,7 @@ const ArtistPage = () => {
   }, [displaySongs, isCurrentArtistPlaying, playPlaylist, playPause, setMiniPlayerVisible]);
 
   const playPauseRef = useRef(handlePlayPause);
-  
+
   useEffect(() => {
     playPauseRef.current = handlePlayPause;
   }, [handlePlayPause]);
@@ -268,15 +302,15 @@ const ArtistPage = () => {
   useEffect(() => {
     const handleKeyDown = (e) => {
       if (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA") return;
-      
+
       if (e.code === "Space" || e.key === " ") {
         if (e.repeat) return;
-        e.preventDefault(); 
-        e.stopImmediatePropagation(); 
+        e.preventDefault();
+        e.stopImmediatePropagation();
         if (playPauseRef.current) playPauseRef.current();
       }
     };
-    
+
     window.addEventListener("keydown", handleKeyDown, { capture: true });
     return () => window.removeEventListener("keydown", handleKeyDown, { capture: true });
   }, []);
@@ -300,7 +334,13 @@ const ArtistPage = () => {
           <svg className="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 19l-7-7 7-7"></path></svg>
         </button>
         <div className="flex items-end max-w-5xl mx-auto h-full px-6 pb-8">
-          <img src={finalImage} alt={decodedArtistName} crossOrigin="anonymous" className="w-56 h-56 shadow-[0_20px_50px_rgba(0,0,0,0.5)] object-cover rounded-full mr-6 border-4 border-white/10 pointer-events-none" />
+          <img
+            src={finalImage}
+            onError={handleImageError}
+            alt={decodedArtistName}
+            crossOrigin="anonymous"
+            className="w-56 h-56 shadow-[0_20px_50px_rgba(0,0,0,0.5)] object-cover rounded-full mr-6 border-4 border-white/10 pointer-events-none"
+          />
           <div>
             <p className="text-sm font-bold uppercase text-white/80 flex items-center gap-1">
               <span className="bg-[#1db954] text-black px-2 py-0.5 rounded text-[10px] font-extrabold">VERIFIED</span> Artist
@@ -313,7 +353,7 @@ const ArtistPage = () => {
 
       <div className="w-full min-h-screen relative z-10 pt-8 px-6 pb-24 bg-gradient-to-b from-[#121212] via-black to-black">
         <div className="max-w-5xl mx-auto relative z-20">
-          
+
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-8 border-b border-gray-800 pb-4">
             <div className="flex items-center">
               <button onClick={handlePlayPause} className="w-16 h-16 rounded-full bg-[#1db954] hover:bg-[#1ed760] text-black flex items-center justify-center shadow-lg hover:scale-105 transition-all duration-300 cursor-pointer">
@@ -349,13 +389,13 @@ const ArtistPage = () => {
                   const isCurrentSong = currentSong?.id === song.id || currentSong?.name === song.name;
                   return (
                     <div key={idx} onClick={() => selectSong(idx)} className={`group grid grid-cols-[16px_48px_1fr_90px] items-center gap-4 px-2 py-2 rounded-md cursor-default transition duration-200 clear-bg-on-hover ${isCurrentSong ? "clear-bg-active text-white" : "text-gray-400"}`}>
-                      
+
                       <div className="font-medium text-sm text-center flex justify-center items-center">
                         {isCurrentSong && isPlaying ? (
-                          <img 
-                            src="https://ik.imagekit.io/vibecast/images/equaliser-animated-green.f93a2ef4.gif" 
-                            alt="Playing" 
-                            className="w-4 h-4" 
+                          <img
+                            src="https://ik.imagekit.io/vibecast/images/equaliser-animated-green.f93a2ef4.gif"
+                            alt="Playing"
+                            className="w-4 h-4"
                           />
                         ) : (
                           <span className="group-hover:hidden">{idx + 1}</span>
@@ -364,8 +404,13 @@ const ArtistPage = () => {
                           <svg className="w-4 h-4 hidden group-hover:block text-white" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z" /></svg>
                         )}
                       </div>
-                      
-                      <img src={song.image} alt={song.name} className="w-12 h-12 object-cover rounded shadow-md pointer-events-none" />
+
+                      <img
+                        src={song.image || FALLBACK_COVER}
+                        onError={handleImageError}
+                        alt={song.name}
+                        className="w-12 h-12 object-cover rounded shadow-md pointer-events-none"
+                      />
                       <div className="flex flex-col truncate">
                         <span className={`text-base font-semibold truncate ${isCurrentSong ? 'text-[#1db954]' : 'text-white'}`}>{song.name}</span>
                         <span className="text-sm font-light text-gray-400 group-hover:text-gray-300">{song.artist}</span>
@@ -397,7 +442,12 @@ const ArtistPage = () => {
                   {artistAlbums.map((album) => (
                     <div key={album.id} onClick={() => navigate(`/album/${album.id}`, { state: { image: album.image, title: album.title, year: album.year } })} className="group bg-[#181818] hover:bg-[#282828] p-4 rounded-xl transition duration-300 flex flex-col gap-3 cursor-pointer">
                       <div className="relative aspect-square rounded-md overflow-hidden shadow-lg">
-                        <img src={album.image} alt={album.title} className="w-full h-full object-cover group-hover:scale-105 transition duration-500 pointer-events-none" />
+                        <img
+                          src={album.image || FALLBACK_COVER}
+                          onError={handleImageError}
+                          alt={album.title}
+                          className="w-full h-full object-cover group-hover:scale-105 transition duration-500 pointer-events-none"
+                        />
                       </div>
                       <div className="flex flex-col">
                         <h4 className="font-bold text-white text-base truncate group-hover:text-[#1db954]">{album.title}</h4>

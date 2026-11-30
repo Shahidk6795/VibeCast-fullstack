@@ -1,0 +1,7 @@
+User-agent: *
+Allow: /
+Disallow: /profile
+Disallow: /login
+Disallow: /liked-songs
+
+Sitemap: https://vibe-cast-fullstack.vercel.app/sitemap.xml

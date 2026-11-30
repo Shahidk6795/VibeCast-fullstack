@@ -2,6 +2,7 @@
 /* eslint-disable react-refresh/only-export-components */
 import React, { createContext, useContext, useState, useRef, useEffect, useCallback, useMemo } from "react";
 import { AuthContext } from "./AuthContext";
+import { showToast } from "../utils/toast";
 
 export const PlayerContext = createContext();
 
@@ -61,6 +62,8 @@ export const PlayerProvider = ({ children }) => {
   const [miniPlayerVisible, setMiniPlayerVisible] = useState(false);
   const [duration, setDuration] = useState(0);
   const [progress, setProgress] = useState(0);
+  const [audioError, setAudioError] = useState(null);
+  const consecutiveErrorsRef = useRef(0);
 
   const [isShuffle, setIsShuffle] = useState(false);
   const [shuffledQueue, setShuffledQueue] = useState([]);
@@ -224,10 +227,33 @@ export const PlayerProvider = ({ children }) => {
     const handleLoadedMetadata = () => setDuration(audio.duration);
     const handleEnded = () => nextSongRef.current();
 
+    const handlePlaying = () => {
+      consecutiveErrorsRef.current = 0;
+      setAudioError(null);
+    };
+const handleError = () => {
+      if (!audio.src) return;
+      consecutiveErrorsRef.current += 1;
+
+      if (playlist.length > 1 && consecutiveErrorsRef.current < Math.min(playlist.length, 3)) {
+        const msg = "Track unavailable — skipping to next...";
+        setAudioError(msg);
+        showToast(msg, "info");
+        setTimeout(() => nextSongRef.current(), 1200);
+      } else {
+        const msg = "Playback failed. Check your connection or try another track.";
+        setIsPlaying(false);
+        setAudioError(msg);
+        showToast(msg, "error");
+      }
+    };
+
     audio.addEventListener("timeupdate", updateProgress);
     audio.addEventListener("loadedmetadata", handleLoadedMetadata);
     audio.addEventListener("ended", handleEnded);
     audio.addEventListener("pause", saveFinalProgress);
+    audio.addEventListener("playing", handlePlaying);
+    audio.addEventListener("error", handleError);
     window.addEventListener("beforeunload", saveFinalProgress);
 
     return () => {
@@ -235,9 +261,11 @@ export const PlayerProvider = ({ children }) => {
       audio.removeEventListener("loadedmetadata", handleLoadedMetadata);
       audio.removeEventListener("ended", handleEnded);
       audio.removeEventListener("pause", saveFinalProgress);
+      audio.removeEventListener("playing", handlePlaying);
+      audio.removeEventListener("error", handleError);
       window.removeEventListener("beforeunload", saveFinalProgress);
     };
-  }, []);
+  }, [playlist.length]);
 
   useEffect(() => {
     const handleKeyDown = (e) => {
@@ -316,7 +344,9 @@ export const PlayerProvider = ({ children }) => {
     toggleShuffle,
     seekSong,
     volume,
-    setVolume
+    setVolume,
+    audioError,
+    setAudioError
   }), [
     playlist,
     currentSongIndex,
@@ -326,6 +356,7 @@ export const PlayerProvider = ({ children }) => {
     progress,
     isShuffle,
     volume,
+    audioError,
     playPlaylist,
     playPause,
     nextSong,

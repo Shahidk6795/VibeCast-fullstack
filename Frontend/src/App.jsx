@@ -22,6 +22,7 @@ import MaintenanceGuard from "./components/MaintenanceGuard";
 import AlbumPage from "./components/AlbumPage";
 import ErrorBoundary from "./components/ErrorBoundary";
 import ServerWakeBanner from "./components/ServerWakeBanner";
+import Toast from "./components/Toast";
 
 const RequireAuth = ({ children, loadingText = "Loading..." }) => {
   const { isLoaded, isSignedIn } = useContext(AuthContext) || {};
@@ -97,6 +98,7 @@ function AppShell() {
       </main>
 
       {!isAuthPage && <GlobalMiniPlayer />}
+      <Toast />
     </div>
   );
 }

@@ -4,6 +4,7 @@ import { PlayerContext } from "../context/PlayerContext";
 import { MoreVertical, ArrowLeft, Clock } from "lucide-react";
 import AddToPlaylistModal from "@/components/AddToPlaylistModal";
 import { API_URL } from "../config.js";
+import { FALLBACK_COVER, handleImageError } from "../utils/imageFallback";
 import { FastAverageColor } from "fast-average-color";
 
 const formatTime = (sec) => {
@@ -14,13 +15,15 @@ const formatTime = (sec) => {
 };
 
 const getValidImage = (imageObj) => {
-  if (!imageObj) return 'https://ik.imagekit.io/vibecast/images/default-artist.jpg';
+  if (!imageObj) return FALLBACK_COVER;
   if (typeof imageObj === 'string') {
-    if (imageObj === "[object Object]") return 'https://ik.imagekit.io/vibecast/images/default-artist.jpg';
+    if (imageObj === "[object Object]") return FALLBACK_COVER;
     return imageObj;
   }
-  if (Array.isArray(imageObj)) return imageObj[imageObj.length - 1]?.url || imageObj[imageObj.length - 1]?.link || imageObj[0]?.url;
-  return imageObj.url || imageObj.link || 'https://ik.imagekit.io/vibecast/images/default-artist.jpg';
+  if (Array.isArray(imageObj)) {
+    return imageObj[imageObj.length - 1]?.url || imageObj[imageObj.length - 1]?.link || imageObj[0]?.url || FALLBACK_COVER;
+  }
+  return imageObj.url || imageObj.link || FALLBACK_COVER;
 };
 
 const getValidAudio = (audioObj) => {
@@ -37,48 +40,47 @@ const AlbumPage = () => {
   const finalAlbumId = albumId || id;
 
   const [albumSongs, setAlbumSongs] = useState([]);
-  const [albumInfo, setAlbumInfo] = useState({ 
-    title: location.state?.title || "Loading...", 
-    year: location.state?.year || "", 
-    image: location.state?.image || "" 
+  const [albumInfo, setAlbumInfo] = useState({
+    title: location.state?.title || "Loading...",
+    year: location.state?.year || "",
+    image: location.state?.image || ""
   });
   const [isLoading, setIsLoading] = useState(true);
-  
+
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [selectedSong, setSelectedSong] = useState(null);
   const [themeColor, setThemeColor] = useState("#121212");
 
-  const { 
-    playPlaylist, playPause, isPlaying, currentSongIndex, 
-    playlist, duration, setMiniPlayerVisible, isShuffle, toggleShuffle 
+  const {
+    playPlaylist, playPause, isPlaying, currentSongIndex,
+    playlist, duration, setMiniPlayerVisible, isShuffle, toggleShuffle
   } = useContext(PlayerContext);
 
   useEffect(() => { window.scrollTo(0, 0); }, []);
 
   useEffect(() => {
+    if (!finalAlbumId) return;
+
+    const controller = new AbortController();
+
     const fetchAlbumDetails = async () => {
       setIsLoading(true);
       try {
-        // CORRECTED: Type-Aware API Routing (Playlist vs Album) using YOUR backend
         const isPlaylist = location.state?.type === 'playlist';
-        let data = {};
+        const endpoint = isPlaylist
+          ? `${API_URL}/api/artists/playlists?id=${finalAlbumId}`
+          : `${API_URL}/api/albums/${finalAlbumId}`;
 
-        if (isPlaylist) {
-          // It's a Top Chart / Playlist - fetch using your API_URL
-          const res = await fetch(`${API_URL}/api/artists/playlists?id=${finalAlbumId}`);
-          const json = await res.json();
-          data = json.data || {};
-        } else {
-          // It's a standard Album
-          const res = await fetch(`${API_URL}/api/albums/${finalAlbumId}`);
-          const json = await res.json();
-          data = json.data || {};
-        }
-        
+        const res = await fetch(endpoint, { signal: controller.signal });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+
+        const json = await res.json();
+        const data = json.data || {};
+
         setAlbumInfo({
           title: data.name || data.title || location.state?.title || "Playlist",
           year: data.year || data.releaseDate?.substring(0, 4) || location.state?.year || "",
-          image: getValidImage(data.image) || location.state?.image
+          image: getValidImage(data.image) || location.state?.image || FALLBACK_COVER
         });
 
         const songs = data.songs || data.list || [];
@@ -93,18 +95,22 @@ const AlbumPage = () => {
 
         setAlbumSongs(formattedSongs);
       } catch (err) {
+        if (err.name === "AbortError") return;
         console.error("Failed to load album tracks:", err);
       } finally {
-        setIsLoading(false);
+        if (!controller.signal.aborted) {
+          setIsLoading(false);
+        }
       }
     };
-    if (finalAlbumId) {
-       fetchAlbumDetails();
-    }
+
+    fetchAlbumDetails();
+
+    return () => controller.abort();
   }, [finalAlbumId, location.state]);
 
   useEffect(() => {
-    if (!albumInfo.image) return;
+    if (!albumInfo.image || albumInfo.image.startsWith("data:")) return;
     const fac = new FastAverageColor();
     fac.getColorAsync(albumInfo.image, { algorithm: 'dominant' })
       .then(color => setThemeColor(color.hex))
@@ -117,7 +123,7 @@ const AlbumPage = () => {
 
   const handlePlayPause = useCallback(() => {
     if (!albumSongs.length) return;
-    
+
     if (isCurrentAlbumPlaying) {
       if (playPause) playPause();
     } else {
@@ -127,7 +133,7 @@ const AlbumPage = () => {
   }, [albumSongs, isCurrentAlbumPlaying, playPlaylist, playPause, setMiniPlayerVisible]);
 
   const playPauseRef = useRef(handlePlayPause);
-  
+
   useEffect(() => {
     playPauseRef.current = handlePlayPause;
   }, [handlePlayPause]);
@@ -135,11 +141,11 @@ const AlbumPage = () => {
   useEffect(() => {
     const handleKeyDown = (e) => {
       if (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA") return;
-      
+
       if (e.code === "Space" || e.key === " ") {
         if (e.repeat) return;
-        e.preventDefault(); 
-        e.stopImmediatePropagation(); 
+        e.preventDefault();
+        e.stopImmediatePropagation();
         if (playPauseRef.current) playPauseRef.current();
       }
     };
@@ -159,7 +165,12 @@ const AlbumPage = () => {
           <ArrowLeft className="w-6 h-6 text-white" />
         </button>
         <div className="flex items-end max-w-5xl mx-auto h-full px-6 pb-8">
-          <img src={albumInfo.image} alt={albumInfo.title} className="w-56 h-56 shadow-2xl object-cover rounded-md mr-6 border-4 border-white/10 pointer-events-none" />
+          <img
+            src={albumInfo.image || FALLBACK_COVER}
+            onError={handleImageError}
+            alt={albumInfo.title}
+            className="w-56 h-56 shadow-2xl object-cover rounded-md mr-6 border-4 border-white/10 pointer-events-none"
+          />
           <div>
             <p className="text-sm font-bold uppercase text-white/80">{location.state?.type === 'playlist' ? 'Playlist' : 'Album'}</p>
             <h1 className="text-6xl font-black mb-2 drop-shadow-lg truncate max-w-2xl">{albumInfo.title}</h1>
@@ -197,13 +208,13 @@ const AlbumPage = () => {
               const isCurrentSong = currentSong?.id === song.id || currentSong?.name === song.name;
               return (
                 <div key={idx} onClick={() => { playPlaylist(albumSongs, idx, true); if (setMiniPlayerVisible) setMiniPlayerVisible(true); }} className={`group grid grid-cols-[16px_48px_1fr_90px] items-center gap-4 px-2 py-2 rounded-md cursor-pointer transition duration-200 clear-bg-on-hover ${isCurrentSong ? "clear-bg-active text-white" : "text-gray-400"}`}>
-                  
+
                   <div className="font-medium text-sm text-center flex justify-center items-center">
                     {isCurrentSong && isPlaying ? (
-                      <img 
-                        src="https://ik.imagekit.io/vibecast/images/equaliser-animated-green.f93a2ef4.gif" 
-                        alt="Playing" 
-                        className="w-4 h-4" 
+                      <img
+                        src="https://ik.imagekit.io/vibecast/images/equaliser-animated-green.f93a2ef4.gif"
+                        alt="Playing"
+                        className="w-4 h-4"
                       />
                     ) : (
                       <span className="group-hover:hidden">{idx + 1}</span>
@@ -212,14 +223,19 @@ const AlbumPage = () => {
                       <svg className="w-4 h-4 hidden group-hover:block text-white" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z" /></svg>
                     )}
                   </div>
-                  
-                  <img src={song.image} alt={song.name} className="w-12 h-12 object-cover rounded shadow-md pointer-events-none" />
-                  
+
+                  <img
+                    src={song.image || FALLBACK_COVER}
+                    onError={handleImageError}
+                    alt={song.name}
+                    className="w-12 h-12 object-cover rounded shadow-md pointer-events-none"
+                  />
+
                   <div className="flex flex-col truncate">
                     <span className={`text-base font-semibold truncate ${isCurrentSong ? 'text-[#1db954]' : 'text-white'}`}>{song.name}</span>
                     <span className="text-sm font-light text-gray-400">{song.artist}</span>
                   </div>
-                  
+
                   <div className="flex justify-end items-center gap-3 text-sm text-gray-400">
                     <span>{isCurrentSong ? formatTime(duration) : song.duration}</span>
                     <button onClick={(e) => { e.stopPropagation(); setSelectedSong(song); setIsModalOpen(true); }} className="hidden group-hover:block cursor-pointer hover:text-white">

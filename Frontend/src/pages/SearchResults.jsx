@@ -50,7 +50,7 @@ const SearchResults = () => {
     setSearchTerm(getQuery());
   }, [location.search, getQuery]);
 
-  useEffect(() => {
+useEffect(() => {
     const q = searchTerm.trim();
 
     if (q.length < 3) {
@@ -62,10 +62,13 @@ const SearchResults = () => {
     }
 
     setIsSearching(true);
+    const controller = new AbortController();
 
     const delayDebounceFn = setTimeout(async () => {
       try {
-        const res = await fetch(`${API_URL}/api/search?query=${encodeURIComponent(q)}`);
+        const res = await fetch(`${API_URL}/api/search?query=${encodeURIComponent(q)}`, {
+          signal: controller.signal
+        });
 
         if (res.ok) {
           const apiResponse = await res.json();
@@ -115,13 +118,19 @@ const SearchResults = () => {
           setFilteredArtists([]);
         }
       } catch (err) {
+        if (err.name === "AbortError") return;
         console.error("Failed to fetch from VibeCast API:", err);
       } finally {
-        setIsSearching(false);
+        if (!controller.signal.aborted) {
+          setIsSearching(false);
+        }
       }
     }, 600);
 
-    return () => clearTimeout(delayDebounceFn);
+    return () => {
+      clearTimeout(delayDebounceFn);
+      controller.abort();
+    };
   }, [searchTerm]);
 
   const formattedSongs = useMemo(() => {

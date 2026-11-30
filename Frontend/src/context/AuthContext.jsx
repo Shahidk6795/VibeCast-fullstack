@@ -41,6 +41,17 @@ export const AuthProvider = ({ children }) => {
   const logout = useCallback(() => {
     persistSession("", null);
   }, [persistSession]);
+  useEffect(() => {
+    const handleUnauthorized = () => {
+      persistSession("", null);
+      if (window.location.pathname !== "/login") {
+        window.location.href = "/login";
+      }
+    };
+
+    window.addEventListener("vibecast:unauthorized", handleUnauthorized);
+    return () => window.removeEventListener("vibecast:unauthorized", handleUnauthorized);
+  }, [persistSession]);
 
   useEffect(() => {
     if (!token) {
