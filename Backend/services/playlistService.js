@@ -88,3 +88,14 @@ export const getPlaylistSongs = async (playlistId) => {
 export const removeSongFromPlaylist = async (trackId) => {
   await pool.query('DELETE FROM playlist_tracks WHERE id = ?', [trackId]);
 };
+export const getSongOwnerByTrackId = async (trackId) => {
+  const [rows] = await pool.query(
+    `SELECT p.user_email
+     FROM playlist_tracks pt
+     JOIN playlists p ON p.id = pt.playlist_id
+     WHERE pt.id = ?
+     LIMIT 1`,
+    [trackId]
+  );
+  return rows[0] || null;
+};
