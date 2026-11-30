@@ -3,7 +3,6 @@ import { useNavigate, useLocation } from "react-router-dom";
 import { Mail, Lock, User, Eye, EyeOff, ArrowLeft, Disc3, Heart, ListMusic } from "lucide-react";
 import { GoogleLogin } from "@react-oauth/google";
 import { AuthContext } from "../context/AuthContext";
-import logo from "../assets/logo.png";
 
 const AuthPage = () => {
   const { isSignedIn, login, register, googleLogin } = useContext(AuthContext) || {};
@@ -77,7 +76,7 @@ const AuthPage = () => {
         <div className="absolute -bottom-32 -right-24 w-96 h-96 bg-[#1db954]/20 blur-[130px] rounded-full pointer-events-none" />
 
         <div className="relative z-10 flex items-center gap-3 cursor-pointer" onClick={() => navigate("/")}>
-          <img src={logo} alt="VibeCast" className="h-11 w-auto" />
+          <img src="/logo.png" alt="VibeCast" className="h-11 w-auto"/>
           <span className="text-2xl font-black tracking-tight">VibeCast</span>
         </div>
 
@@ -132,7 +131,7 @@ const AuthPage = () => {
         <div className="w-full max-w-md">
           {/* Mobile Brand Header */}
           <div className="flex lg:hidden items-center justify-center gap-2.5 mb-8">
-            <img src={logo} alt="VibeCast" className="h-9 w-auto" />
+            <img src="/logo.png" alt="VibeCast" className="h-9 w-auto" />
             <span className="text-xl font-black tracking-tight">VibeCast</span>
           </div>
 

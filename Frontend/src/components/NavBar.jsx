@@ -2,7 +2,6 @@ import React, { useState, useEffect, useContext } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import { User, Home, Disc, Flame, Search, LayoutDashboard } from "lucide-react";
 import { AuthContext } from "../context/AuthContext";
-import logo from "../assets/logo.png";
 
 const Navbar = () => {
   const navigate = useNavigate();
@@ -57,7 +56,7 @@ const Navbar = () => {
             <div className="relative">
               <div className="absolute inset-0 bg-pink-500 blur-lg opacity-20 group-hover:opacity-40 transition-opacity rounded-full"></div>
               <img
-                src={logo}
+                src="/logo.png"
                 alt="VibeCast"
                 className="relative h-10 w-auto transform group-hover:rotate-12 transition-transform duration-500"
               />
