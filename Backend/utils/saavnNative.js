@@ -1,7 +1,7 @@
 import axios from 'axios';
 import crypto from 'crypto';
 
-const SAAVN_BASE = 'https://www.jiosaavn.com/api.php';
+const SAAVN_BASE = process.env.SAAVN_PROXY_URL || 'https://vibe-cast-fullstack.vercel.app/api/saavn';
 const SAAVN_KEY = Buffer.from('38346591', 'utf8');
 
 export const decryptAudioUrl = (encryptedUrl) => {
@@ -35,6 +35,7 @@ export const formatSong = (song) => {
   const encrypted = song.more_info?.encrypted_media_url || song.encrypted_media_url || '';
   const audioUrl = decryptAudioUrl(encrypted);
   const artistsStr =
+    song.more_info?.artistMap?.primary_artists?.map((a) => a.name).join(', ') ||
     song.more_info?.primary_artists ||
     song.more_info?.singers ||
     song.primary_artists ||
@@ -62,8 +63,8 @@ export const formatSong = (song) => {
 
 export const formatAlbum = (alb) => {
   const artistsStr =
-    alb.more_info?.music ||
     alb.more_info?.artistMap?.primary_artists?.map((a) => a.name).join(', ') ||
+    alb.more_info?.music ||
     alb.subtitle ||
     'Various Artists';
 

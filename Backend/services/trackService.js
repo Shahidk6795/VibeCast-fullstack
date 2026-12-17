@@ -1,8 +1,8 @@
 import axios from 'axios';
 import pool from '../db.js';
-import crypto from 'crypto'; 
+import crypto from 'crypto';
 
-// The Secret Key to decrypt JioSaavn's native audio URLs
+const SAAVN_BASE = process.env.SAAVN_PROXY_URL || 'https://vibe-cast-fullstack.vercel.app/api/saavn';
 const SAAVN_KEY = Buffer.from('38346591', 'utf8');
 
 const decryptAudioUrl = (encryptedUrl) => {
@@ -10,13 +10,12 @@ const decryptAudioUrl = (encryptedUrl) => {
     const decipher = crypto.createDecipheriv('des-ecb', SAAVN_KEY, null);
     let decrypted = decipher.update(encryptedUrl, 'base64', 'utf8');
     decrypted += decipher.final('utf8');
-    return decrypted.replace('_96.mp4', '_320.mp4'); // Force highest quality
+    return decrypted.replace('_96.mp4', '_320.mp4');
   } catch (err) {
     return '';
   }
 };
 
-// Map Native JioSaavn data into VibeCast's Track Schema
 const mapNativeSaavnSong = (song) => {
   const encryptedUrl = song.more_info?.encrypted_media_url;
   const audioUrl = encryptedUrl ? decryptAudioUrl(encryptedUrl) : '';
@@ -26,10 +25,16 @@ const mapNativeSaavnSong = (song) => {
   const mins = Math.floor(totalSeconds / 60);
   const secs = String(totalSeconds % 60).padStart(2, '0');
 
+  const artistName =
+    song.more_info?.artistMap?.primary_artists?.map((a) => a.name).join(', ') ||
+    song.more_info?.primary_artists ||
+    song.more_info?.singers ||
+    'Unknown Artist';
+
   return {
     id: song.id,
     title: (song.title || song.song || 'Unknown').replace(/&quot;/g, '"').replace(/&#039;/g, "'"),
-    artist: song.more_info?.primary_artists || song.more_info?.singers || 'Unknown Artist',
+    artist: artistName,
     audio_url: audioUrl,
     cover_url: imageUrl,
     duration: `${mins}:${secs}`,
@@ -39,34 +44,32 @@ const mapNativeSaavnSong = (song) => {
 
 export const fetchAllTracks = async () => {
   try {
-    const queries = ['trending hindi hits', 'arijit singh top songs', 'bollywood chill'];
+    const queries = ['trending hindi hits', 'arijit singh top songs', 'the weeknd hits', 'bollywood chill'];
     const randomQuery = queries[Math.floor(Math.random() * queries.length)];
 
-    // Directly hit JioSaavn's internal hidden API
-    const targetUrl = `https://www.jiosaavn.com/api.php?__call=search.getResults&q=${encodeURIComponent(randomQuery)}&n=20&p=1&_format=json&_marker=0&ctx=web6dot0`;
-    
+    const targetUrl = `${SAAVN_BASE}?__call=search.getResults&q=${encodeURIComponent(randomQuery)}&n=20&p=1&_format=json&_marker=0&api_version=4&ctx=web6dot0`;
+
     const { data } = await axios.get(targetUrl, { timeout: 8000 });
     const results = data?.results || [];
     const saavnTracks = results.map(mapNativeSaavnSong).filter((t) => t.audio_url);
-    
-    if (saavnTracks.length > 0) return saavnTracks;
-    throw new Error("Direct JioSaavn API returned empty tracks");
 
+    if (saavnTracks.length > 0) return saavnTracks;
+    throw new Error('Direct JioSaavn API returned empty tracks');
   } catch (error) {
-    console.error("Native JioSaavn fetch failed. Falling back to DB...", error.message);
+    console.error('Native JioSaavn fetch failed. Falling back to DB...', error.message);
     try {
       const [dbTracks] = await pool.query('SELECT * FROM tracks ORDER BY id DESC LIMIT 20');
       return dbTracks;
     } catch (dbErr) {
-      return []; 
+      return [];
     }
   }
 };
 
 export const fetchTracksByArtist = async (artistName) => {
   try {
-    const targetUrl = `https://www.jiosaavn.com/api.php?__call=search.getResults&q=${encodeURIComponent(artistName)}&n=20&p=1&_format=json&_marker=0&ctx=web6dot0`;
-    
+    const targetUrl = `${SAAVN_BASE}?__call=search.getResults&q=${encodeURIComponent(artistName)}&n=20&p=1&_format=json&_marker=0&api_version=4&ctx=web6dot0`;
+
     const { data } = await axios.get(targetUrl, { timeout: 8000 });
     const results = data?.results || [];
     return results.map(mapNativeSaavnSong).filter((t) => t.audio_url);
