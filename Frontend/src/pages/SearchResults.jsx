@@ -1,9 +1,30 @@
 import React, { useState, useEffect, useContext, useCallback, useMemo } from "react";
-import { useLocation, useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { PlayerContext } from "../context/PlayerContext";
 import AddToPlaylistModal from "@/components/AddToPlaylistModal";
 import { MoreVertical, Clock, Play } from "lucide-react";
 import { API_URL } from "../config.js";
+
+const SEARCH_CACHE_KEY = "vc_search_cache";
+
+const readSearchCache = (query) => {
+  try {
+    const raw = sessionStorage.getItem(SEARCH_CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return parsed?.query === query ? parsed : null;
+  } catch {
+    return null;
+  }
+};
+
+const writeSearchCache = (query, data) => {
+  try {
+    sessionStorage.setItem(SEARCH_CACHE_KEY, JSON.stringify({ query, ...data }));
+  } catch {
+    // Ignore storage quota errors
+  }
+};
 
 const formatTime = (sec) => {
   if (!sec) return "0:00";
@@ -23,15 +44,16 @@ const getAlbumImage = (img) => {
 };
 
 const SearchResults = () => {
-  const location = useLocation();
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
 
-  const getQuery = useCallback(() => new URLSearchParams(location.search).get("query") || "", [location.search]);
+  const searchTerm = searchParams.get("query") || "";
+  const initialQuery = searchTerm.trim();
+  const initialCache = initialQuery.length >= 3 ? readSearchCache(initialQuery) : null;
 
-  const [searchTerm, setSearchTerm] = useState(getQuery());
-  const [filteredArtists, setFilteredArtists] = useState([]);
-  const [filteredAlbums, setFilteredAlbums] = useState([]);
-  const [filteredTracks, setFilteredTracks] = useState([]);
+  const [filteredArtists, setFilteredArtists] = useState(() => initialCache?.artists || []);
+  const [filteredAlbums, setFilteredAlbums] = useState(() => initialCache?.albums || []);
+  const [filteredTracks, setFilteredTracks] = useState(() => initialCache?.tracks || []);
   const [isSearching, setIsSearching] = useState(false);
 
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -46,17 +68,26 @@ const SearchResults = () => {
     setMiniPlayerVisible
   } = useContext(PlayerContext);
 
-  useEffect(() => {
-    setSearchTerm(getQuery());
-  }, [location.search, getQuery]);
+  const handleSearchChange = (value) => {
+    setSearchParams(value ? { query: value } : {}, { replace: true });
+  };
 
-useEffect(() => {
+  useEffect(() => {
     const q = searchTerm.trim();
 
     if (q.length < 3) {
       setFilteredTracks([]);
       setFilteredAlbums([]);
       setFilteredArtists([]);
+      setIsSearching(false);
+      return;
+    }
+
+    const cached = readSearchCache(q);
+    if (cached) {
+      setFilteredTracks(cached.tracks || []);
+      setFilteredAlbums(cached.albums || []);
+      setFilteredArtists(cached.artists || []);
       setIsSearching(false);
       return;
     }
@@ -116,6 +147,7 @@ useEffect(() => {
           setFilteredTracks(uniqueSongs);
           setFilteredAlbums(uniqueAlbums);
           setFilteredArtists([]);
+          writeSearchCache(q, { tracks: uniqueSongs, albums: uniqueAlbums, artists: [] });
         }
       } catch (err) {
         if (err.name === "AbortError") return;
@@ -162,7 +194,7 @@ useEffect(() => {
         <input
           type="text"
           value={searchTerm}
-          onChange={(e) => setSearchTerm(e.target.value)}
+          onChange={(e) => handleSearchChange(e.target.value)}
           placeholder="Search for songs or albums (min 3 letters)..."
           className="w-full px-5 py-3 rounded-full bg-black/50 border border-pink-500/20 text-white placeholder-gray-400 text-center shadow-inner focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-transparent transition-all"
         />

@@ -1,7 +1,28 @@
 import React, { useState, useEffect } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { Play, Search, X, Sparkles, Music2 } from "lucide-react";
 import { API_URL } from '../config.js';
+
+const ARTIST_SEARCH_CACHE_KEY = "vc_artist_search_cache";
+
+const readArtistCache = (query) => {
+  try {
+    const raw = sessionStorage.getItem(ARTIST_SEARCH_CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return parsed?.query === query ? parsed.results : null;
+  } catch {
+    return null;
+  }
+};
+
+const writeArtistCache = (query, results) => {
+  try {
+    sessionStorage.setItem(ARTIST_SEARCH_CACHE_KEY, JSON.stringify({ query, results }));
+  } catch {
+    // Ignore storage quota errors
+  }
+};
 
 const getValidImage = (imageObj) => {
   if (!imageObj) return 'https://ik.imagekit.io/VibeCast/images/default-artist.jpg';
@@ -12,17 +33,28 @@ const getValidImage = (imageObj) => {
 
 const Artists = () => {
   const navigate = useNavigate();
-  const [searchTerm, setSearchTerm] = useState("");
-  const [displayArtists, setDisplayArtists] = useState([]);
-  const [isLoading, setIsLoading] = useState(true);
+  const [searchParams, setSearchParams] = useSearchParams();
 
-  // Fetch dynamic defaults when search is empty
+  const searchTerm = searchParams.get("q") || "";
+  const initialQuery = searchTerm.trim();
+  const initialCached = initialQuery ? readArtistCache(initialQuery) : null;
+
+  const [displayArtists, setDisplayArtists] = useState(() => initialCached || []);
+  const [isLoading, setIsLoading] = useState(() => !initialCached);
+
+  const handleSearchChange = (value) => {
+    setSearchParams(value ? { q: value } : {}, { replace: true });
+  };
+
   useEffect(() => {
-    if (!searchTerm.trim()) {
+    const q = searchTerm.trim();
+    const controller = new AbortController();
+
+    if (!q) {
       const fetchDefaults = async () => {
         setIsLoading(true);
         try {
-          const res = await fetch(`${API_URL}/api/artists/default`);
+          const res = await fetch(`${API_URL}/api/artists/default`, { signal: controller.signal });
           if (res.ok) {
             const data = await res.json();
             const list = Array.isArray(data?.data) ? data.data : [];
@@ -36,21 +68,30 @@ const Artists = () => {
             setDisplayArtists([]);
           }
         } catch (error) {
+          if (error.name === "AbortError") return;
           console.error("Failed to load default artists:", error);
           setDisplayArtists([]);
         } finally {
-          setIsLoading(false);
+          if (!controller.signal.aborted) setIsLoading(false);
         }
       };
       fetchDefaults();
+      return () => controller.abort();
+    }
+
+    const cached = readArtistCache(q);
+    if (cached) {
+      setDisplayArtists(cached);
+      setIsLoading(false);
       return;
     }
 
-    // Live search trigger
     const delayDebounce = setTimeout(async () => {
       setIsLoading(true);
       try {
-        const res = await fetch(`${API_URL}/api/artists/search?query=${encodeURIComponent(searchTerm)}`);
+        const res = await fetch(`${API_URL}/api/artists/search?query=${encodeURIComponent(q)}`, {
+          signal: controller.signal
+        });
         if (res.ok) {
           const data = await res.json();
           const apiArtists = Array.isArray(data?.data?.results) ? data.data.results : [];
@@ -62,18 +103,23 @@ const Artists = () => {
           }));
 
           setDisplayArtists(formatted);
+          writeArtistCache(q, formatted);
         } else {
           setDisplayArtists([]);
         }
       } catch (error) {
+        if (error.name === "AbortError") return;
         console.error("Failed to search artists:", error);
         setDisplayArtists([]);
       } finally {
-        setIsLoading(false);
+        if (!controller.signal.aborted) setIsLoading(false);
       }
     }, 500);
 
-    return () => clearTimeout(delayDebounce);
+    return () => {
+      clearTimeout(delayDebounce);
+      controller.abort();
+    };
   }, [searchTerm]);
 
   return (
@@ -106,12 +152,12 @@ const Artists = () => {
               <input
                 type="text"
                 value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
+                onChange={(e) => handleSearchChange(e.target.value)}
                 placeholder="Search any artist..."
                 className="w-full bg-transparent border-none outline-none text-white placeholder-gray-500 ml-3"
               />
               {searchTerm && (
-                <X onClick={() => setSearchTerm("")} className="w-5 h-5 text-gray-500 hover:text-white cursor-pointer" />
+                <X onClick={() => handleSearchChange("")} className="w-5 h-5 text-gray-500 hover:text-white cursor-pointer" />
               )}
             </div>
           </div>
