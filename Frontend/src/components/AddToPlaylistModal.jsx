@@ -85,7 +85,7 @@ const AddToPlaylistModal = ({ isOpen, onClose, track }) => {
     const title = track.title || track.name;
     const artist = track.artist || "Unknown Artist";
     const coverUrl = track.cover_url || track.image || "https://placehold.co/400x400/181818/ffffff?text=Track";
-    const duration = track.duration || "0:00";
+    const duration = track.duration || "--:--";
 
     if (!audioUrl || !title) {
       setMessage({ type: 'error', text: "Invalid track data" });

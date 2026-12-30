@@ -361,7 +361,7 @@ const CustomPlaylistPage = () => {
                 <div className="text-center">
                   <button
                     onClick={(e) => removeSong(e, song.id)}
-                    className="text-gray-400 hover:text-red-500 hover:scale-110 opacity-0 group-hover:opacity-100 transition-all cursor-pointer p-2 flex items-center justify-center w-full"
+                    className="text-gray-400 hover:text-red-500 hover:scale-110 md:opacity-0 md:group-hover:opacity-100 transition-all cursor-pointer p-2 flex items-center justify-center w-full"
                     title="Remove from playlist"
                   >
                     <Trash2 className="w-5 h-5" />

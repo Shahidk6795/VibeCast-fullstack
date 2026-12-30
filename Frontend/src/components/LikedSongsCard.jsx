@@ -1,48 +1,47 @@
-import React, { useState, useEffect, useContext, useCallback } from 'react';
+import React, { useState, useEffect, useContext } from 'react';
 import { AuthContext } from "../context/AuthContext";
 import { Heart, Play } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { API_URL } from "../config.js";
+import { LIKE_EVENT, applyLike, withPending } from "../utils/likes";
 
 const LikedSongsCard = () => {
   const { user, token, openAuthModal } = useContext(AuthContext) || {};
   const navigate = useNavigate();
-  const [likedCount, setLikedCount] = useState(0);
-  const [isLoading, setIsLoading] = useState(false);
+  const [liked, setLiked] = useState(null);
+  const [isLoading, setIsLoading] = useState(true);
 
   const email = user?.email || "";
 
-  const fetchLikedCount = useCallback(async () => {
-    if (!email || !token) {
-      setLikedCount(0);
-      return;
-    }
+  useEffect(() => {
+    setLiked(null);
+    if (!email || !token) return;
 
+    let active = true;
     setIsLoading(true);
-    try {
-      const res = await fetch(`${API_URL}/api/likes/${encodeURIComponent(email)}`, {
-        headers: { Authorization: `Bearer ${token}` }
+
+    const onLike = ({ detail }) => {
+      if (detail.email === email) setLiked(prev => prev && applyLike(prev, detail));
+    };
+    window.addEventListener(LIKE_EVENT, onLike);
+
+    fetch(`${API_URL}/api/likes/${encodeURIComponent(email)}`, {
+      headers: { Authorization: `Bearer ${token}` }
+    })
+      .then(res => (res.ok ? res.json() : Promise.reject(new Error(`HTTP ${res.status}`))))
+      .then(data => {
+        if (active) setLiked(withPending(Array.isArray(data) ? data : [], email));
+      })
+      .catch(error => console.error("Failed to fetch liked songs count:", error))
+      .finally(() => {
+        if (active) setIsLoading(false);
       });
-      if (res.ok) {
-        const data = await res.json();
-        setLikedCount(Array.isArray(data) ? data.length : 0);
-      }
-    } catch (error) {
-      console.error("Failed to fetch liked songs count:", error);
-    } finally {
-      setIsLoading(false);
-    }
+
+    return () => {
+      active = false;
+      window.removeEventListener(LIKE_EVENT, onLike);
+    };
   }, [email, token]);
-
-  useEffect(() => {
-    fetchLikedCount();
-  }, [fetchLikedCount]);
-
-  useEffect(() => {
-    const handleUpdate = () => fetchLikedCount();
-    window.addEventListener('vibecast_likes_updated', handleUpdate);
-    return () => window.removeEventListener('vibecast_likes_updated', handleUpdate);
-  }, [fetchLikedCount]);
 
   const handleClick = () => {
     if (!email || !token) {
@@ -68,13 +67,17 @@ const LikedSongsCard = () => {
         <h4 className="font-black text-white text-2xl tracking-tight leading-tight">
           Liked Songs
         </h4>
-        <p className="text-xs sm:text-sm text-white/80 font-medium mt-1">
-          {!email || !token
-            ? "Sign in to view your favourites"
-            : isLoading
-            ? "Loading..."
-            : `${likedCount} ${likedCount === 1 ? "liked song" : "liked songs"}`}
-        </p>
+        {email && token && !liked && isLoading ? (
+          <div className="h-4 w-24 mt-2 rounded bg-white/25 animate-pulse" />
+        ) : (
+          <p className="text-xs sm:text-sm text-white/80 font-medium mt-1">
+            {!email || !token
+              ? "Sign in to view your favourites"
+              : !liked
+              ? "Tap to view"
+              : `${liked.length} ${liked.length === 1 ? "liked song" : "liked songs"}`}
+          </p>
+        )}
       </div>
 
       <div className="absolute bottom-4 right-4 z-10 w-11 h-11 rounded-full bg-[#1db954] flex items-center justify-center opacity-0 translate-y-2 group-hover:opacity-100 group-hover:translate-y-0 transition-all duration-300 shadow-xl">

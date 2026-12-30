@@ -5,6 +5,7 @@ import AddToPlaylistModal from "@/components/AddToPlaylistModal";
 import { Heart, Trash2, ArrowLeft, Clock, MoreVertical } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { API_URL } from "../config.js";
+import { LIKE_EVENT, applyLike, withPending, setLike } from "../utils/likes";
 
 const formatTime = (sec) => {
   if (!sec || isNaN(sec)) return "0:00";
@@ -49,7 +50,7 @@ const LikedSongsPage = () => {
       });
       if (res.ok) {
         const data = await res.json();
-        setLikedSongs(Array.isArray(data) ? data : []);
+        setLikedSongs(withPending(Array.isArray(data) ? data : [], email));
       }
     } catch (error) {
       console.error("Error loading liked songs:", error);
@@ -59,49 +60,22 @@ const LikedSongsPage = () => {
   }, [email, token]);
 
   useEffect(() => {
-    if (isLoaded) {
-      if (email && token) {
-        fetchLikedSongs();
-      } else {
-        setIsLoading(false);
-      }
-    }
+    if (email && token) fetchLikedSongs();
+    else if (isLoaded) setIsLoading(false);
   }, [isLoaded, email, token, fetchLikedSongs]);
 
   useEffect(() => {
-    const handleUpdate = () => {
-      if (email && token) fetchLikedSongs();
+    const onLike = ({ detail }) => {
+      if (detail.email === email) setLikedSongs(prev => applyLike(prev, detail));
     };
-    window.addEventListener('vibecast_likes_updated', handleUpdate);
-    return () => window.removeEventListener('vibecast_likes_updated', handleUpdate);
-  }, [email, token, fetchLikedSongs]);
+    window.addEventListener(LIKE_EVENT, onLike);
+    return () => window.removeEventListener(LIKE_EVENT, onLike);
+  }, [email]);
 
-  const handleUnlike = async (e, song) => {
+  const handleUnlike = (e, song) => {
     e.stopPropagation();
     if (!email || !token) return;
-
-    const audioUrl = song.path || song.audio_url;
-
-    try {
-      const res = await fetch(`${API_URL}/api/likes`, {
-        method: 'DELETE',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`
-        },
-        body: JSON.stringify({
-          email,
-          audio_url: audioUrl
-        })
-      });
-
-      if (res.ok) {
-        setLikedSongs(prev => prev.filter(s => (s.path || s.audio_url) !== audioUrl));
-        window.dispatchEvent(new Event('vibecast_likes_updated'));
-      }
-    } catch (error) {
-      console.error("Failed to unlike song:", error);
-    }
+    setLike({ email, token, track: song, liked: false });
   };
 
   const formattedTracks = useMemo(() => {
@@ -161,15 +135,7 @@ const LikedSongsPage = () => {
     setMiniPlayerVisible?.(true);
   }, [formattedTracks, playPlaylist, setMiniPlayerVisible]);
 
-  if (!isLoaded || isLoading) {
-    return (
-      <div className="min-h-screen bg-black flex items-center justify-center">
-        <div className="w-10 h-10 border-4 border-[#1db954] border-t-transparent rounded-full animate-spin"></div>
-      </div>
-    );
-  }
-
-  if (!email || !token) {
+  if (isLoaded && (!email || !token)) {
     return (
       <div className="min-h-screen bg-black text-white flex flex-col items-center justify-center gap-4 p-6 text-center">
         <div className="w-20 h-20 rounded-2xl bg-gradient-to-br from-[#450af5] to-[#c4efd9]/40 flex items-center justify-center shadow-2xl mb-2">
@@ -229,9 +195,13 @@ const LikedSongsPage = () => {
               )}
               <span className="font-bold text-white">{user?.name || "Music Lover"}</span>
               <span>•</span>
-              <span className="text-gray-300">
-                {likedSongs.length} {likedSongs.length === 1 ? "song" : "songs"}
-              </span>
+              {isLoading ? (
+                <span className="inline-block h-4 w-16 rounded bg-white/20 animate-pulse" />
+              ) : (
+                <span className="text-gray-300">
+                  {likedSongs.length} {likedSongs.length === 1 ? "song" : "songs"}
+                </span>
+              )}
             </div>
           </div>
         </div>
@@ -268,7 +238,19 @@ const LikedSongsPage = () => {
             </div>
           )}
 
-          {likedSongs.length === 0 ? (
+          {isLoading && likedSongs.length === 0 ? (
+            <div className="space-y-3">
+              {[0, 1, 2, 3, 4].map((i) => (
+                <div key={i} className="flex items-center gap-4 px-2 animate-pulse">
+                  <div className="w-12 h-12 rounded bg-white/10" />
+                  <div className="flex-1 space-y-2">
+                    <div className="h-3 w-1/2 rounded bg-white/10" />
+                    <div className="h-3 w-1/3 rounded bg-white/5" />
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : likedSongs.length === 0 ? (
             <div className="text-center py-20 bg-[#121212] rounded-2xl border border-white/5">
               <Heart className="w-12 h-12 text-gray-700 mx-auto mb-3" />
               <h3 className="text-lg font-bold text-white mb-1">No liked songs yet</h3>
@@ -348,7 +330,7 @@ const LikedSongsPage = () => {
                         <button
                           type="button"
                           onClick={(e) => handleUnlike(e, song)}
-                          className="p-1.5 text-gray-400 hover:text-red-500 opacity-0 group-hover:opacity-100 transition cursor-pointer"
+                          className="p-1.5 text-gray-400 hover:text-red-500 md:opacity-0 md:group-hover:opacity-100 transition cursor-pointer"
                           title="Remove from Liked Songs"
                         >
                           <Trash2 className="w-4 h-4" />
@@ -361,7 +343,7 @@ const LikedSongsPage = () => {
                             setSelectedSong(song);
                             setIsModalOpen(true);
                           }}
-                          className="p-1 text-gray-400 hover:text-white opacity-0 group-hover:opacity-100 transition cursor-pointer"
+                          className="p-1 text-gray-400 hover:text-white md:opacity-0 md:group-hover:opacity-100 transition cursor-pointer"
                           title="Add to Playlist"
                         >
                           <MoreVertical className="w-4 h-4" />

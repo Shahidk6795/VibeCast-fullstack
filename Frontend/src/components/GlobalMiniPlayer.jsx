@@ -4,6 +4,7 @@ import { AuthContext } from "../context/AuthContext";
 import { Shuffle, SkipBack, Play, Pause, SkipForward, Volume2, VolumeX, Heart, PlusCircle } from "lucide-react";
 import AddToPlaylistModal from './AddToPlaylistModal';
 import { API_URL } from "../config.js";
+import { LIKE_EVENT, pendingLike, setLike } from "../utils/likes";
 
 const formatTime = (sec) => {
   if (!sec || isNaN(sec)) return "0:00";
@@ -15,7 +16,6 @@ const formatTime = (sec) => {
 const GlobalMiniPlayer = () => {
   const { user, token, openAuthModal } = useContext(AuthContext) || {};
   const [isLiked, setIsLiked] = useState(false);
-  const [isLiking, setIsLiking] = useState(false);
   const [isPlaylistModalOpen, setIsPlaylistModalOpen] = useState(false);
   const [dragTime, setDragTime] = useState(null);
 
@@ -45,14 +45,16 @@ const GlobalMiniPlayer = () => {
   }), [token]);
 
   useEffect(() => {
-    setIsLiking(false);
+    setIsLiked(Boolean(pendingLike(email, currentAudioUrl)));
+    if (!currentAudioUrl || !email || !token) return;
 
-    if (!currentAudioUrl || !email || !token) {
-      setIsLiked(false);
-      return;
-    }
-
-    let isMounted = true;
+    let stale = false;
+    const onLike = ({ detail }) => {
+      if (detail.email !== email || detail.track.path !== currentAudioUrl) return;
+      stale = true;
+      setIsLiked(detail.liked);
+    };
+    window.addEventListener(LIKE_EVENT, onLike);
 
     const checkLikeStatus = async () => {
       try {
@@ -61,18 +63,18 @@ const GlobalMiniPlayer = () => {
           headers: authHeaders(),
           body: JSON.stringify({ email, audio_url: currentAudioUrl })
         });
+        if (!res.ok) return;
         const data = await res.json();
-
-        if (isMounted) setIsLiked(Boolean(data.isLiked));
+        if (!stale) setIsLiked(pendingLike(email, currentAudioUrl) ?? Boolean(data.isLiked));
       } catch (e) {
         console.error("Failed to check like status", e);
       }
     };
-
     checkLikeStatus();
 
     return () => {
-      isMounted = false;
+      stale = true;
+      window.removeEventListener(LIKE_EVENT, onLike);
     };
   }, [currentAudioUrl, email, token, authHeaders]);
 
@@ -85,60 +87,14 @@ const GlobalMiniPlayer = () => {
     }
   }, [playlist]);
 
-  const handleLikeSong = useCallback(async (e) => {
+  const handleLikeSong = useCallback((e) => {
     e.stopPropagation();
-
     if (!email || !token) {
       openAuthModal?.();
       return;
     }
-
-    if (isLiking) return;
-    setIsLiking(true);
-
-    try {
-      if (isLiked) {
-        const response = await fetch(`${API_URL}/api/likes`, {
-          method: 'DELETE',
-          headers: authHeaders(),
-          body: JSON.stringify({ email, audio_url: currentAudioUrl }),
-        });
-
-        if (response.ok) {
-          setIsLiked(false);
-          window.dispatchEvent(new Event('vibecast_likes_updated'));
-        } else {
-          const errData = await response.json();
-          console.error("Unlike Failed:", errData);
-        }
-      } else {
-        const response = await fetch(`${API_URL}/api/likes`, {
-          method: 'POST',
-          headers: authHeaders(),
-          body: JSON.stringify({
-            email,
-            audio_url: currentAudioUrl,
-            title: currentSong.title || currentSong.name,
-            artist: currentSong.artist,
-            cover_url: currentSong.cover_url || currentSong.image,
-            duration: currentSong.duration
-          }),
-        });
-
-        if (response.ok) {
-          setIsLiked(true);
-          window.dispatchEvent(new Event('vibecast_likes_updated'));
-        } else {
-          const errData = await response.json();
-          console.error("Like Failed:", errData);
-        }
-      }
-    } catch (error) {
-      console.error("Network error connecting to backend:", error);
-    } finally {
-      setIsLiking(false);
-    }
-  }, [email, token, openAuthModal, isLiked, isLiking, currentAudioUrl, currentSong, authHeaders]);
+    setLike({ email, token, track: currentSong, liked: !isLiked });
+  }, [email, token, openAuthModal, isLiked, currentSong]);
 
   if (!playlist?.length || !currentSong) return null;
 
@@ -202,8 +158,7 @@ const GlobalMiniPlayer = () => {
             <button
               type="button"
               onClick={handleLikeSong}
-              disabled={isLiking}
-              className={`transition transform hover:scale-110 ${isLiked ? "text-[#1db954]" : "text-gray-400 hover:text-white"} ${isLiking ? "opacity-50 cursor-not-allowed" : ""}`}
+              className={`transition transform hover:scale-110 ${isLiked ? "text-[#1db954]" : "text-gray-400 hover:text-white"}`}
               title="Save to Library"
             >
               <Heart className="w-4 h-4" fill={isLiked ? "#1db954" : "none"} />

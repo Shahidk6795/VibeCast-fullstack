@@ -362,7 +362,7 @@ const SearchResults = () => {
                             setSelectedSong(song);
                             setIsModalOpen(true);
                           }}
-                          className="hidden group-hover:block cursor-pointer text-gray-400 hover:text-white p-2 transition-all"
+                          className="md:opacity-0 md:group-hover:opacity-100 cursor-pointer text-gray-400 hover:text-white p-2 transition-all"
                           title="Add to Playlist"
                         >
                           <MoreVertical className="w-5 h-5" />

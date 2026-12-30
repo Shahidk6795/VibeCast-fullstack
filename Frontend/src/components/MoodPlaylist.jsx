@@ -5,6 +5,7 @@ import { AuthContext } from '../context/AuthContext';
 import AddToPlaylistModal from '@/components/AddToPlaylistModal';
 import { Dumbbell, Coffee, Heart, Clock, Play, Pause, ArrowLeft, MoreVertical } from 'lucide-react';
 import { API_URL } from '../config.js';
+import { LIKE_EVENT, applyLike, withPending, setLike } from '../utils/likes';
 
 const formatTime = (sec) => {
   if (!sec) return "0:00";
@@ -121,7 +122,7 @@ const MoodPlaylist = () => {
       });
       if (res.ok) {
         const data = await res.json();
-        setLikedSongs(data);
+        setLikedSongs(withPending(Array.isArray(data) ? data : [], email));
       }
     } catch (e) {
       console.error("Failed to fetch liked songs", e);
@@ -130,46 +131,21 @@ const MoodPlaylist = () => {
 
   useEffect(() => {
     fetchLikedSongs();
-    window.addEventListener('vibecast_likes_updated', fetchLikedSongs);
-    return () => window.removeEventListener('vibecast_likes_updated', fetchLikedSongs);
-  }, [email, token, fetchLikedSongs]);
+    const onLike = ({ detail }) => {
+      if (detail.email === email) setLikedSongs(prev => applyLike(prev, detail));
+    };
+    window.addEventListener(LIKE_EVENT, onLike);
+    return () => window.removeEventListener(LIKE_EVENT, onLike);
+  }, [email, fetchLikedSongs]);
 
-  const toggleLike = async (e, song) => {
+  const toggleLike = (e, song) => {
     e.stopPropagation();
     if (!email || !token) {
       openAuthModal?.();
       return;
     }
-
     const isLiked = likedSongs.some(liked => liked.path === song.audio_url);
-    const method = isLiked ? 'DELETE' : 'POST';
-
-    try {
-      const response = await fetch(`${API_URL}/api/likes`, {
-        method,
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`
-        },
-        body: JSON.stringify({
-          email,
-          audio_url: song.audio_url,
-          ...(method === 'POST' ? {
-            title: song.title,
-            artist: song.artist,
-            cover_url: song.cover_url,
-            duration: song.duration
-          } : {})
-        }),
-      });
-
-      if (response.ok) {
-        fetchLikedSongs();
-        window.dispatchEvent(new Event('vibecast_likes_updated'));
-      }
-    } catch (error) {
-      console.error("Error toggling like:", error);
-    }
+    setLike({ email, token, track: song, liked: !isLiked });
   };
 
   const currentMood = useMemo(() => {
@@ -187,7 +163,8 @@ const MoodPlaylist = () => {
       artist: track.artist,
       path: track.audio_url,
       image: track.cover_url,
-      id: track.id
+      id: track.id,
+      duration: track.duration
     }));
 
     if (isThisPlaylistActive) {
@@ -289,7 +266,12 @@ const MoodPlaylist = () => {
                 key={song.id || index}
                 onClick={() => {
                   const formattedTracks = currentMood.data.map(track => ({
-                    name: track.title, artist: track.artist, path: track.audio_url, image: track.cover_url, id: track.id
+                    name: track.title,
+                    artist: track.artist,
+                    path: track.audio_url,
+                    image: track.cover_url,
+                    id: track.id,
+                    duration: track.duration
                   }));
                   playPlaylist(formattedTracks, index);
                 }}
@@ -321,7 +303,7 @@ const MoodPlaylist = () => {
                 <div className="flex justify-end items-center gap-4 text-sm text-gray-400 font-mono">
                   <button
                     onClick={(e) => toggleLike(e, song)}
-                    className={`cursor-pointer transition-transform hover:scale-110 ${isLiked ? 'text-[#1db954]' : 'text-gray-400 hover:text-white group-hover:block hidden'}`}
+                    className={`cursor-pointer transition-transform hover:scale-110 ${isLiked ? 'text-[#1db954]' : 'text-gray-400 hover:text-white md:opacity-0 md:group-hover:opacity-100'}`}
                   >
                     <Heart className={`w-5 h-5 ${isLiked ? 'fill-current' : ''}`} />
                   </button>
@@ -336,7 +318,7 @@ const MoodPlaylist = () => {
                       setSelectedSong(song);
                       setIsModalOpen(true);
                     }}
-                    className="hidden group-hover:block cursor-pointer hover:text-white"
+                    className="cursor-pointer hover:text-white md:opacity-0 md:group-hover:opacity-100"
                   >
                     <MoreVertical className="w-5 h-5" />
                   </button>

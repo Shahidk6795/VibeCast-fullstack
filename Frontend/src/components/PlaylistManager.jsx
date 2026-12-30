@@ -131,10 +131,14 @@ const PlaylistManager = () => {
           <span className="text-sm font-bold text-gray-300 group-hover:text-white transition">New Playlist</span>
         </button>
 
-        {isLoading ? (
-          <div className="w-44 h-44 rounded-2xl bg-[#181818] flex items-center justify-center flex-shrink-0">
-            <div className="w-6 h-6 border-2 border-[#1db954] border-t-transparent rounded-full animate-spin"></div>
-          </div>
+        {isLoading && playlists.length === 0 ? (
+          [0, 1, 2].map((i) => (
+            <div key={i} className="w-44 h-44 rounded-2xl bg-[#181818] p-4 flex flex-col justify-between flex-shrink-0 animate-pulse">
+              <div className="w-full h-24 rounded-xl bg-white/10" />
+              <div className="h-3 w-3/4 rounded bg-white/10" />
+              <div className="h-3 w-1/3 rounded bg-white/5" />
+            </div>
+          ))
         ) : (
           playlists.map((pl) => (
             <div
@@ -152,7 +156,7 @@ const PlaylistManager = () => {
                 <button
                   type="button"
                   onClick={(e) => handleDeletePlaylist(e, pl.id)}
-                  className="absolute top-2 right-2 p-1.5 rounded-full bg-black/70 text-gray-400 hover:text-red-500 opacity-0 group-hover:opacity-100 transition"
+                  className="absolute top-2 right-2 p-1.5 rounded-full bg-black/70 text-gray-400 hover:text-red-500 md:opacity-0 md:group-hover:opacity-100 transition"
                   title="Delete Playlist"
                 >
                   <Trash2 className="w-4 h-4" />

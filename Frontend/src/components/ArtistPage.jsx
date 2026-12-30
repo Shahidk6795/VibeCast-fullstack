@@ -417,7 +417,7 @@ const ArtistPage = () => {
                       </div>
                       <div className="flex justify-end items-center gap-3 text-sm text-gray-400">
                         <span>{isCurrentSong ? formatTime(duration) : song.duration}</span>
-                        <button onClick={(e) => { e.stopPropagation(); setSelectedSong(song); setIsModalOpen(true); }} className="hidden group-hover:block cursor-pointer hover:text-white"><MoreVertical className="w-5 h-5" /></button>
+                        <button onClick={(e) => { e.stopPropagation(); setSelectedSong(song); setIsModalOpen(true); }} className="md:opacity-0 md:group-hover:opacity-100 cursor-pointer hover:text-white"><MoreVertical className="w-5 h-5" /></button>
                       </div>
                     </div>
                   );

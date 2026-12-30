@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useContext } from "react";
-import { TrendingUp, Play, Activity } from "lucide-react";
+import { TrendingUp, Play, Activity, PlusCircle } from "lucide-react";
+import AddToPlaylistModal from "./AddToPlaylistModal";
 import { PlayerContext } from "../context/PlayerContext";
 import { API_URL } from "../config.js";
 
@@ -32,7 +33,7 @@ const formatDuration = (seconds) => {
 
 const Trending = () => {
   const [trendingList, setTrendingList] = useState([]);
-  const [isUpdating, setIsUpdating] = useState(false);
+  const [selectedSong, setSelectedSong] = useState(null);
   const [loading, setLoading] = useState(true);
 
   const { playPlaylist } = useContext(PlayerContext) || {};
@@ -72,7 +73,6 @@ const Trending = () => {
         }
 
         const initializedTracks = rawSongs.slice(0, 15).map((song) => {
-          const fakeBasePlays = Math.floor(Math.random() * 450000) + 50000;
           const img = getValidImage(song.image);
           const audio = getValidAudio(song.downloadUrl || song.audio_url);
           const title = song.name || song.title || "Unknown Track";
@@ -87,9 +87,7 @@ const Trending = () => {
             image: img,
             path: audio,
             audio_url: audio,
-            duration: formatDuration(song.duration),
-            basePlays: fakeBasePlays,
-            currentPlays: fakeBasePlays + Math.floor(Math.random() * 500)
+            duration: formatDuration(song.duration)
           };
         }).filter((t) => t.path);
 
@@ -104,89 +102,39 @@ const Trending = () => {
     fetchLiveTrending();
   }, []);
 
-  // 2. Live play-count ticker
-  useEffect(() => {
-    const interval = setInterval(() => {
-      setTrendingList((prevList) => {
-        if (prevList.length === 0) return prevList;
-        return prevList.map((song) => ({
-          ...song,
-          currentPlays: song.currentPlays + Math.floor(Math.random() * 15) + 1
-        }));
-      });
-    }, 2000);
-
-    return () => clearInterval(interval);
-  }, []);
-
-  // 3. 15s re-ranking shuffle animation
-  useEffect(() => {
-    const reRankInterval = setInterval(() => {
-      setIsUpdating(true);
-
-      setTimeout(() => {
-        setTrendingList((prevList) => {
-          if (prevList.length === 0) return prevList;
-          return [...prevList].sort(() => 0.5 - Math.random());
-        });
-        setIsUpdating(false);
-      }, 800);
-    }, 15000);
-
-    return () => clearInterval(reRankInterval);
-  }, []);
-
-  const formatPlays = (num) => new Intl.NumberFormat("en-US").format(num);
-
   return (
     <div className="w-full min-h-screen text-white bg-black pb-24">
       <div className="relative w-full h-80 bg-gradient-to-b from-purple-900 to-black p-8 flex items-end pt-20 overflow-hidden">
-        <div
-          className={`absolute inset-0 bg-pink-600/20 mix-blend-overlay transition-opacity duration-1000 ${
-            isUpdating ? "opacity-100" : "opacity-0"
-          }`}
-        ></div>
-
         <div className="relative z-10 flex items-end gap-6">
           <div className="w-52 h-52 bg-gradient-to-br from-purple-500 to-pink-600 shadow-2xl shadow-pink-500/20 flex items-center justify-center rounded-lg rotate-3 hover:rotate-0 transition-transform duration-500">
-            <Activity className="w-24 h-24 text-white animate-pulse" />
+            <Activity className="w-24 h-24 text-white" />
           </div>
           <div>
-            <div className="flex items-center gap-2 mb-2">
-              <p className="text-sm font-bold uppercase tracking-widest text-pink-400">Live Global Charts</p>
-              {isUpdating && (
-                <span className="text-xs bg-red-600 px-2 py-0.5 rounded-full animate-pulse">UPDATING</span>
-              )}
-            </div>
-
+            <p className="text-sm font-bold uppercase tracking-widest text-pink-400 mb-2">Charts</p>
             <h1 className="text-5xl md:text-7xl font-black mb-4 tracking-tighter">Trending Now</h1>
-
             <p className="text-gray-300 flex items-center gap-2">
               <TrendingUp className="w-4 h-4 text-green-400" />
-              Real-time updates every 15s
+              Popular on JioSaavn
             </p>
           </div>
         </div>
       </div>
 
       <div className="px-6 py-8">
-        <div className="grid grid-cols-[50px_4fr_3fr_1fr] text-gray-400 text-sm font-bold uppercase border-b border-white/10 pb-2 mb-4 px-4 sticky top-0 bg-black z-20">
+        <div className="grid grid-cols-[32px_1fr_auto] md:grid-cols-[50px_1fr_auto] gap-3 text-gray-400 text-sm font-bold uppercase border-b border-white/10 pb-2 mb-4 px-3 sticky top-0 bg-black z-20">
           <span>#</span>
           <span>Title</span>
-          <span className="hidden md:block">Live Plays</span>
           <span className="text-right">Time</span>
         </div>
 
         {loading ? (
-          <p className="text-gray-400 px-4 py-8">Loading live charts...</p>
+          <p className="text-gray-400 px-4 py-8">Loading charts...</p>
         ) : (
           trendingList.map((song, idx) => (
             <div
               key={`${song.id || idx}-${song.title}`}
               onClick={() => playPlaylist?.(trendingList, idx)}
-              className={`group grid grid-cols-[50px_4fr_3fr_1fr] items-center p-3 rounded-lg hover:bg-white/10 cursor-pointer transition-all duration-500 ${
-                isUpdating ? "opacity-50 scale-95" : "opacity-100 scale-100"
-              }`}
+              className="group grid grid-cols-[32px_1fr_auto] md:grid-cols-[50px_1fr_auto] gap-3 items-center p-3 rounded-lg hover:bg-white/10 cursor-pointer transition-colors"
             >
               <div className="text-gray-400 font-bold text-lg w-6 text-center">
                 <span className="group-hover:hidden text-pink-500">{idx + 1}</span>
@@ -194,29 +142,30 @@ const Trending = () => {
               </div>
 
               <div className="flex items-center gap-4 min-w-0">
-                <img
-                  src={song.cover_url}
-                  alt={song.title}
-                  className="w-12 h-12 object-cover rounded shadow-md flex-shrink-0"
-                />
+                <img src={song.cover_url} alt={song.title} className="w-12 h-12 object-cover rounded shadow-md flex-shrink-0" />
                 <div className="min-w-0">
-                  <p className="font-bold text-white text-md truncate group-hover:text-pink-400 transition-colors">
-                    {song.title}
-                  </p>
+                  <p className="font-bold text-white truncate group-hover:text-pink-400 transition-colors">{song.title}</p>
                   <p className="text-sm text-gray-400 truncate">{song.artist}</p>
                 </div>
               </div>
 
-              <div className="hidden md:flex items-center gap-2 text-gray-400 text-sm font-mono tracking-wide">
-                {formatPlays(song.currentPlays)}
-                <span className="w-1.5 h-1.5 rounded-full bg-green-500 animate-pulse"></span>
+              <div className="flex items-center gap-3 text-sm text-gray-400">
+                <button
+                  type="button"
+                  onClick={(e) => { e.stopPropagation(); setSelectedSong(song); }}
+                  className="p-1 hover:text-white md:opacity-0 md:group-hover:opacity-100 transition cursor-pointer"
+                  title="Add to Playlist"
+                >
+                  <PlusCircle className="w-5 h-5" />
+                </button>
+                <span>{song.duration}</span>
               </div>
-
-              <div className="text-right text-sm text-gray-400">{song.duration}</div>
             </div>
           ))
         )}
       </div>
+
+      <AddToPlaylistModal isOpen={Boolean(selectedSong)} onClose={() => setSelectedSong(null)} track={selectedSong} />
     </div>
   );
 };
