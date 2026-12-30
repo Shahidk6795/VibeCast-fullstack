@@ -1,13 +1,23 @@
-import React, { useState, useEffect, useContext, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useContext, useCallback, useMemo, lazy, Suspense } from 'react';
 import { useNavigate } from "react-router-dom";
 import { AuthContext } from "../context/AuthContext";
 import { PlayerContext } from "../context/PlayerContext";
 import "../index.css";
-import Hyperspeed from "@/components/Hyperspeed";
+import AnimatedBackdrop from "@/components/AnimatedBackdrop";
 import { Play, Dumbbell, Coffee, Heart, Sparkles, Sun, CloudSun, Moon, Clock, Flame, BarChart2, Radio, Music } from "lucide-react";
 import LikedSongsCard from "@/components/LikedSongsCard";
 import PlaylistManager from "@/components/PlaylistManager";
 import { API_URL } from '../config.js';
+
+const Hyperspeed = lazy(() =>
+  import("@/components/Hyperspeed").catch(() => ({ default: AnimatedBackdrop }))
+);
+
+const supportsWebGLBackground = () =>
+  !(
+    window.matchMedia("(pointer: coarse), (prefers-reduced-motion: reduce)").matches ||
+    (navigator.hardwareConcurrency || 8) < 4
+  );
 
 const DEFAULT_ARTIST_IMG = 'https://ik.imagekit.io/vibecast/images/default-artist.jpg';
 
@@ -113,6 +123,7 @@ const getArtistName = (item) => {
 };
 
 const Home = () => {
+  const [useWebGL] = useState(supportsWebGLBackground);
   const [allTracks, setAllTracks] = useState([]);
   const [dbTracks, setDbTracks] = useState([]);
   const [allArtists, setAllArtists] = useState([]);
@@ -307,7 +318,8 @@ const Home = () => {
           name: t.title,
           artist: getCleanArtistName(t.artist) || t.artist || "Various Artists",
           path: getValidAudio(t.audio_url),
-          image: getValidImage(t.cover_url) || DEFAULT_ARTIST_IMG
+          image: getValidImage(t.cover_url) || DEFAULT_ARTIST_IMG,
+          duration: t.duration
         }));
         const uniqueArtists = [...new Set(playlistTracks.map(t => t.artist))];
         const subtitle = uniqueArtists.slice(0, 3).join(', ') + (uniqueArtists.length > 3 ? ' and more' : '');
@@ -324,7 +336,13 @@ const Home = () => {
     <div className="relative w-full min-h-screen text-white overflow-x-hidden bg-black transition-colors duration-700">
 
       <div className={`fixed inset-0 z-0 bg-gradient-to-b ${genreAmbience[activeGenre] || genreAmbience["All"]} transition-all duration-1000 ease-in-out`}>
-        <Hyperspeed intensity={0.4} colorShift={true} trailLength={50} speed={0.7} />
+        {useWebGL ? (
+          <Suspense fallback={<AnimatedBackdrop />}>
+            <Hyperspeed />
+          </Suspense>
+        ) : (
+          <AnimatedBackdrop />
+        )}
       </div>
 
       <div className="relative z-10 p-6 md:p-8 pt-4 min-h-screen pb-32 max-w-7xl mx-auto">

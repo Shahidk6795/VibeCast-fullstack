@@ -74,7 +74,7 @@ export const PlayerProvider = ({ children }) => {
     audioRef.current.preload = "metadata";
     audioRef.current.volume = volume;
   }
-
+useEffect(() => () => audioRef.current?.pause(), []);
   const syncMediaPosition = useCallback(() => {
     if (!("mediaSession" in navigator) || !navigator.mediaSession.setPositionState) return;
     const audio = audioRef.current;

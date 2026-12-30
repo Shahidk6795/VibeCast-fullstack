@@ -1,12 +1,13 @@
 import React, { useState, useEffect, useContext } from 'react';
+import { useLocation } from 'react-router-dom';
 import MaintenanceScreen from "./MaintenanceScreen";
 import { AuthContext } from "../context/AuthContext";
 import { API_URL } from "../config.js";
 
 const MaintenanceGuard = ({ children }) => {
   const { isLoaded, isAdmin } = useContext(AuthContext) || {};
+  const { pathname } = useLocation();
   const [isMaintenanceMode, setIsMaintenanceMode] = useState(false);
-  const [checkingMaintenance, setCheckingMaintenance] = useState(true);
 
   useEffect(() => {
     let isMounted = true;
@@ -22,18 +23,13 @@ const MaintenanceGuard = ({ children }) => {
           if (isMounted) setIsMaintenanceMode(Boolean(data.maintenance_mode));
         }
       } catch (err) {
-        if (err.name !== 'AbortError') {
-          console.error("Failed to check maintenance mode:", err);
-        }
-        if (isMounted) setIsMaintenanceMode(false);
+        if (err.name !== 'AbortError') console.error("Failed to check maintenance mode:", err);
       } finally {
         clearTimeout(timeoutId);
-        if (isMounted) setCheckingMaintenance(false);
       }
     };
 
     checkMaintenance();
-
     const intervalId = setInterval(checkMaintenance, 300000);
 
     return () => {
@@ -42,20 +38,11 @@ const MaintenanceGuard = ({ children }) => {
     };
   }, []);
 
-  if (!isLoaded || checkingMaintenance) {
-    return (
-      <div className="min-h-screen bg-black text-white flex flex-col items-center justify-center gap-3">
-        <div className="w-10 h-10 border-4 border-[#1db954] border-t-transparent rounded-full animate-spin" />
-        <p className="text-xs uppercase tracking-widest text-gray-400">Loading VibeCast...</p>
-      </div>
-    );
-  }
-
-  if (isMaintenanceMode && !isAdmin) {
+  if (isMaintenanceMode && isLoaded && !isAdmin && pathname !== "/login") {
     return <MaintenanceScreen />;
   }
 
-  return <>{children}</>;
+  return children;
 };
 
 export default MaintenanceGuard;

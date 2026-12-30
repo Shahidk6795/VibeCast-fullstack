@@ -1,49 +1,51 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import React from 'react';
 import * as THREE from 'three';
 import { BloomEffect, EffectComposer, EffectPass, RenderPass, SMAAEffect, SMAAPreset } from 'postprocessing';
+import AnimatedBackdrop from './AnimatedBackdrop';
 
-const Hyperspeed = ({
-  effectOptions = {
-    onSpeedUp: () => {},
-    onSlowDown: () => {},
-    distortion: 'mountainDistortion',
-    length: 800,
-    roadWidth: 22,
-    islandWidth: 2,
-    lanesPerRoad: 3,
-    fov: 115,
-    fovSpeedUp: 150,
-    speedUp: 3.2,
-    carLightsFade: 0.3,
-    totalSideLightSticks: 90,
-    lightPairsPerRoadWay: 50,
-    shoulderLinesWidthPercentage: 0.02,
-    brokenLinesWidthPercentage: 0.04,
-    brokenLinesLengthPercentage: 0.95,
-    lightStickWidth: [0.05, 0.25],
-    lightStickHeight: [2.5, 4.5],
-    movingAwaySpeed: [60, 100],
-    movingCloserSpeed: [-140, -220],
-    carLightsLength: [400 * 0.15, 400 * 0.45],
-    carLightsRadius: [0.04, 0.15],
-    carWidthPercentage: [0.2, 0.8],
-    carShiftX: [-2.5, 2.5],
-    carFloorSeparation: [0, 15],
-    colors: {
-      roadColor: 0x020202,
-      islandColor: 0x050505,
-      background: 0x000000,
-      shoulderLines: 0x5200ff,
-      brokenLines: 0xffd700,
-      leftCars: [0xff00ff, 0x5200ff, 0x00ffff],
-      rightCars: [0xffd700, 0xff8c00, 0xff4500],
-      sticks: 0x5200ff
-    }
+const DEFAULT_EFFECT_OPTIONS = {
+  onSpeedUp: () => {},
+  onSlowDown: () => {},
+  distortion: 'mountainDistortion',
+  length: 800,
+  roadWidth: 22,
+  islandWidth: 2,
+  lanesPerRoad: 3,
+  fov: 115,
+  fovSpeedUp: 150,
+  speedUp: 3.2,
+  carLightsFade: 0.3,
+  totalSideLightSticks: 90,
+  lightPairsPerRoadWay: 50,
+  shoulderLinesWidthPercentage: 0.02,
+  brokenLinesWidthPercentage: 0.04,
+  brokenLinesLengthPercentage: 0.95,
+  lightStickWidth: [0.05, 0.25],
+  lightStickHeight: [2.5, 4.5],
+  movingAwaySpeed: [60, 100],
+  movingCloserSpeed: [-140, -220],
+  carLightsLength: [400 * 0.15, 400 * 0.45],
+  carLightsRadius: [0.04, 0.15],
+  carWidthPercentage: [0.2, 0.8],
+  carShiftX: [-2.5, 2.5],
+  carFloorSeparation: [0, 15],
+  colors: {
+    roadColor: 0x020202,
+    islandColor: 0x050505,
+    background: 0x000000,
+    shoulderLines: 0x5200ff,
+    brokenLines: 0xffd700,
+    leftCars: [0xff00ff, 0x5200ff, 0x00ffff],
+    rightCars: [0xffd700, 0xff8c00, 0xff4500],
+    sticks: 0x5200ff
   }
-}) => {
+};
+
+const Hyperspeed = ({ effectOptions = DEFAULT_EFFECT_OPTIONS }) => {
   const hyperspeed = useRef(null);
   const appRef = useRef(null);
+  const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     const container = hyperspeed.current;
@@ -356,8 +358,7 @@ const Hyperspeed = ({
           alpha: true
         });
         this.renderer.setSize(container.offsetWidth, container.offsetHeight, false);
-        const isPhone = navigator.maxTouchPoints > 0 && Math.min(screen.width, screen.height) < 900;
-this.renderer.setPixelRatio(isPhone ? 1 : Math.min(window.devicePixelRatio, 1.5));
+        this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
         this.composer = new EffectComposer(this.renderer);
         container.append(this.renderer.domElement);
 
@@ -416,17 +417,22 @@ this.renderer.setPixelRatio(isPhone ? 1 : Math.min(window.devicePixelRatio, 1.5)
         this.onContextMenu = this.onContextMenu.bind(this);
         this.onWindowResize = this.onWindowResize.bind(this);
 
-        window.addEventListener('resize', this.onWindowResize);
+        if (typeof ResizeObserver !== 'undefined') {
+          this.resizeObserver = new ResizeObserver(this.onWindowResize);
+          this.resizeObserver.observe(container);
+        } else {
+          window.addEventListener('resize', this.onWindowResize);
+        }
       }
 
       onWindowResize() {
         const width = this.container.offsetWidth;
         const height = this.container.offsetHeight;
+        if (this.disposed || !width || !height) return;
 
-        this.renderer.setSize(width, height);
+        this.composer.setSize(width, height, false);
         this.camera.aspect = width / height;
         this.camera.updateProjectionMatrix();
-        this.composer.setSize(width, height);
       }
 
       initPasses() {
@@ -579,6 +585,7 @@ this.renderer.setPixelRatio(isPhone ? 1 : Math.min(window.devicePixelRatio, 1.5)
 
       dispose() {
         this.disposed = true;
+        this.resizeObserver?.disconnect();
 
         if (this.renderer) {
           this.renderer.dispose();
@@ -609,7 +616,10 @@ this.renderer.setPixelRatio(isPhone ? 1 : Math.min(window.devicePixelRatio, 1.5)
 
       tick() {
         if (this.disposed || !this) return;
-if (document.hidden) { this.clock.getDelta(); return requestAnimationFrame(this.tick); }
+        if (document.hidden) {
+          this.clock.getDelta();
+          return requestAnimationFrame(this.tick);
+        }
         if (resizeRendererToDisplaySize(this.renderer, this.setSize)) {
           const canvas = this.renderer.domElement;
           this.camera.aspect = canvas.clientWidth / canvas.clientHeight;
@@ -1091,15 +1101,23 @@ if (document.hidden) { this.clock.getDelta(); return requestAnimationFrame(this.
       }
     `;
 
-function resizeRendererToDisplaySize(renderer, setSize) {
-  const canvas = renderer.domElement;
-  const pr = renderer.getPixelRatio();
-  const width = Math.floor(canvas.clientWidth * pr);
-  const height = Math.floor(canvas.clientHeight * pr);
-  const needResize = canvas.width !== width || canvas.height !== height;
-  if (needResize) setSize(canvas.clientWidth, canvas.clientHeight, false);
-  return needResize;
-}
+    function resizeRendererToDisplaySize(renderer, setSize) {
+      const canvas = renderer.domElement;
+      const pr = renderer.getPixelRatio();
+      const width = Math.floor(canvas.clientWidth * pr);
+      const height = Math.floor(canvas.clientHeight * pr);
+      const needResize = canvas.width !== width || canvas.height !== height;
+      if (needResize) setSize(canvas.clientWidth, canvas.clientHeight, false);
+      return needResize;
+    }
+
+    let canvas = null;
+    const onContextLost = (event) => {
+      event.preventDefault();
+      appRef.current?.dispose();
+      appRef.current = null;
+      setFailed(true);
+    };
 
     try {
       const options = { ...effectOptions };
@@ -1107,22 +1125,28 @@ function resizeRendererToDisplaySize(renderer, setSize) {
 
       const myApp = new App(container, options);
       appRef.current = myApp;
+      canvas = myApp.renderer.domElement;
+      canvas.addEventListener('webglcontextlost', onContextLost);
+
       myApp.loadAssets().then(() => {
         if (!myApp.disposed) myApp.init();
       }).catch((err) => {
-        console.warn("Hyperspeed assets failed to load:", err);
+        console.warn("Hyperspeed failed to start:", err);
+        setFailed(true);
       });
     } catch (err) {
-      console.warn("WebGL unavailable, falling back to CSS gradient:", err);
+      console.warn("WebGL unavailable, using CSS background:", err);
+      setFailed(true);
     }
 
     return () => {
-      if (appRef.current) {
-        appRef.current.dispose();
-        appRef.current = null;
-      }
+      canvas?.removeEventListener('webglcontextlost', onContextLost);
+      appRef.current?.dispose();
+      appRef.current = null;
     };
   }, [effectOptions]);
+
+  if (failed) return <AnimatedBackdrop />;
 
   return <div id="lights" className="w-full h-full" ref={hyperspeed}></div>;
 };

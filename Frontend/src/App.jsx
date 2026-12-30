@@ -105,15 +105,15 @@ function AppShell() {
 
 function MainApp() {
   return (
-    <MaintenanceGuard>
-      <PlayerProvider>
-        <BrowserRouter>
-          <ErrorBoundary>
+    <BrowserRouter>
+      <ErrorBoundary>
+        <MaintenanceGuard>
+          <PlayerProvider>
             <AppShell />
-          </ErrorBoundary>
-        </BrowserRouter>
-      </PlayerProvider>
-    </MaintenanceGuard>
+          </PlayerProvider>
+        </MaintenanceGuard>
+      </ErrorBoundary>
+    </BrowserRouter>
   );
 }
 
