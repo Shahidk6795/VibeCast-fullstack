@@ -58,10 +58,10 @@ export const checkTrackInPlaylist = async (playlistId, audioUrl) => {
   return existing;
 };
 
-export const addTrackToPlaylist = async (playlistId, title, artist, audio_url, cover_url) => {
+export const addTrackToPlaylist = async (playlistId, title, artist, audio_url, cover_url, duration) => {
   await pool.query(
-    'INSERT INTO playlist_tracks (playlist_id, title, artist, audio_url, cover_url) VALUES (?, ?, ?, ?, ?)',
-    [playlistId, title, artist, audio_url, cover_url]
+    'INSERT INTO playlist_tracks (playlist_id, title, artist, audio_url, cover_url, duration) VALUES (?, ?, ?, ?, ?, ?)',
+    [playlistId, title, artist, audio_url, cover_url, String(duration || '--:--').slice(0, 16)]
   );
 };
 
@@ -88,6 +88,7 @@ export const getPlaylistSongs = async (playlistId) => {
 export const removeSongFromPlaylist = async (trackId) => {
   await pool.query('DELETE FROM playlist_tracks WHERE id = ?', [trackId]);
 };
+
 export const getSongOwnerByTrackId = async (trackId) => {
   const [rows] = await pool.query(
     `SELECT p.user_email

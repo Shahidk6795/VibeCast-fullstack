@@ -27,6 +27,18 @@ const verifyPlaylistOwner = async (req, res, playlistId) => {
   return playlist;
 };
 
+export const requirePlaylistOwner = async (req, res, next) => {
+  try {
+    const playlist = await verifyPlaylistOwner(req, res, req.params.id);
+    if (!playlist) return;
+    req.playlist = playlist;
+    next();
+  } catch (err) {
+    console.error('Ownership check error:', err);
+    res.status(500).json({ error: 'Failed to verify playlist' });
+  }
+};
+
 export const fetchPlaylistDetails = async (req, res) => {
   try {
     const playlist = await verifyPlaylistOwner(req, res, req.params.id);
@@ -139,8 +151,7 @@ export const uploadCover = async (req, res) => {
   const playlistId = req.params.id;
 
   try {
-    const playlist = await verifyPlaylistOwner(req, res, playlistId);
-    if (!playlist) return;
+    const { playlist } = req;
 
     if (playlist.cover_url && playlist.cover_url.includes('cloudinary.com')) {
       const urlParts = playlist.cover_url.split('/');
@@ -178,7 +189,7 @@ export const addTrack = async (req, res) => {
       return res.status(400).json({ error: 'Track is already in this playlist' });
     }
 
-    await playlistService.addTrackToPlaylist(playlistId, title, artist, audio_url, cover_url);
+    await playlistService.addTrackToPlaylist(playlistId, title, artist, audio_url, cover_url, req.body.duration);
     res.status(201).json({ message: 'Track added to playlist!' });
   } catch (err) {
     console.error("Error adding track to playlist:", err);
@@ -228,7 +239,7 @@ export const addSong = async (req, res) => {
     const playlist = await verifyPlaylistOwner(req, res, playlist_id);
     if (!playlist) return;
 
-    await playlistService.addTrackToPlaylist(playlist_id, title, artist, audio_url, cover_url);
+    await playlistService.addTrackToPlaylist(playlist_id, title, artist, audio_url, cover_url, req.body.duration);
     res.json({ message: 'Song added successfully!' });
   } catch (err) {
     console.error("Error adding song:", err);

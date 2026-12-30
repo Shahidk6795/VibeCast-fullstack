@@ -20,6 +20,6 @@ router.post('/songs', playlistController.addSong);
 router.get('/:id/songs', playlistController.fetchSongs);
 router.delete('/songs/:id', playlistController.removeSong);
 
-router.post('/:id/cover', upload.single('coverImage'), playlistController.uploadCover);
+router.post('/:id/cover', playlistController.requirePlaylistOwner, upload.single('coverImage'), playlistController.uploadCover);
 
 export default router;

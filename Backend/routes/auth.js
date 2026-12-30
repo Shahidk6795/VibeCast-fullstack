@@ -119,9 +119,10 @@ export default function createAuthRouter(pool) {
       let user;
       if (existing.length > 0) {
         const dbUser = existing[0];
-        if (picture && picture !== dbUser.avatar_url) {
-          await pool.query("UPDATE users SET avatar_url = ? WHERE id = ?", [picture, dbUser.id]);
-        }
+        await pool.query(
+          "UPDATE users SET password_hash = NULL, avatar_url = COALESCE(?, avatar_url) WHERE id = ?",
+          [picture, dbUser.id]
+        );
         user = {
           id: dbUser.id,
           name: dbUser.name,
