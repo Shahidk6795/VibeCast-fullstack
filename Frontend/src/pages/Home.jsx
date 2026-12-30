@@ -14,10 +14,7 @@ const Hyperspeed = lazy(() =>
 );
 
 const supportsWebGLBackground = () =>
-  !(
-    window.matchMedia("(pointer: coarse), (prefers-reduced-motion: reduce)").matches ||
-    (navigator.hardwareConcurrency || 8) < 4
-  );
+  !window.matchMedia("(pointer: coarse) and (max-width: 768px)").matches;
 
 const DEFAULT_ARTIST_IMG = 'https://ik.imagekit.io/vibecast/images/default-artist.jpg';
 
