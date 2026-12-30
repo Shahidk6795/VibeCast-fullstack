@@ -356,7 +356,8 @@ const Hyperspeed = ({
           alpha: true
         });
         this.renderer.setSize(container.offsetWidth, container.offsetHeight, false);
-        this.renderer.setPixelRatio(window.devicePixelRatio);
+        const isPhone = navigator.maxTouchPoints > 0 && Math.min(screen.width, screen.height) < 900;
+this.renderer.setPixelRatio(isPhone ? 1 : Math.min(window.devicePixelRatio, 1.5));
         this.composer = new EffectComposer(this.renderer);
         container.append(this.renderer.domElement);
 
@@ -608,6 +609,7 @@ const Hyperspeed = ({
 
       tick() {
         if (this.disposed || !this) return;
+if (document.hidden) { this.clock.getDelta(); return requestAnimationFrame(this.tick); }
         if (resizeRendererToDisplaySize(this.renderer, this.setSize)) {
           const canvas = this.renderer.domElement;
           this.camera.aspect = canvas.clientWidth / canvas.clientHeight;
@@ -1089,16 +1091,15 @@ const Hyperspeed = ({
       }
     `;
 
-    function resizeRendererToDisplaySize(renderer, setSize) {
-      const canvas = renderer.domElement;
-      const width = canvas.clientWidth;
-      const height = canvas.clientHeight;
-      const needResize = canvas.width !== width || canvas.height !== height;
-      if (needResize) {
-        setSize(width, height, false);
-      }
-      return needResize;
-    }
+function resizeRendererToDisplaySize(renderer, setSize) {
+  const canvas = renderer.domElement;
+  const pr = renderer.getPixelRatio();
+  const width = Math.floor(canvas.clientWidth * pr);
+  const height = Math.floor(canvas.clientHeight * pr);
+  const needResize = canvas.width !== width || canvas.height !== height;
+  if (needResize) setSize(canvas.clientWidth, canvas.clientHeight, false);
+  return needResize;
+}
 
     try {
       const options = { ...effectOptions };
